@@ -5065,7 +5065,7 @@ function inSoDauBaiTheoTuan() {
                 let actionButtons = isLocked 
                     ? `<span style="color: #94a3b8; font-style: italic; font-size: 11px;">Đã khóa</span>`
                     : `
-                        <button onclick="moModalSua('${item.id}', '${tietPPCTVal}', '${encodeURIComponent(item.ten_bai || item.noi_dung || '')}')" style="background: #2563eb; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; margin-right: 4px;">Sửa</button>
+                        <button onclick="moModalSua('${item.id}', '${tietPPCTVal}', '${encodeURIComponent(item.ten_bai || item.noi_dung || '')}')" style="background: #2563eb; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; margin-right: 4px;">Sửa</button> 
                         <button onclick="xoaTietDạy('${item.id}')" style="background: #dc2626; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px;">Xóa</button>
                       `;
                 html += `
@@ -5139,6 +5139,75 @@ function inSoDauBaiTheoTuan() {
             console.error(e);
         }
     }
+// 🗑️ Xóa tiết dạy trên bảng ke_hoach_tuan
+    async function xoaTietDạy(id) {
+        if (!id) {
+            alert("Không tìm thấy ID tiết dạy cần xóa!");
+            return;
+        }
+
+        const xacNhan = confirm("Bạn có chắc chắn muốn xóa tiết dạy này khỏi kế hoạch tuần không?");
+        if (!xacNhan) return;
+
+        try {
+            const client =
+                (typeof db !== 'undefined' && db && typeof db.from === 'function' ? db : null) ||
+                (window.db && typeof window.db.from === 'function' ? window.db : null) ||
+                (window._supabase && typeof window._supabase.from === 'function' ? window._supabase : null) ||
+                (window.supabase && typeof window.supabase.from === 'function' ? window.supabase : null);
+
+            if (!client) {
+                alert("Không tìm thấy kết nối cơ sở dữ liệu!");
+                return;
+            }
+
+            // Kiểm tra lại trạng thái dòng trước khi xóa (tránh xóa nhầm tiết đã khóa)
+            const { data: rows, error: errCheck } = await client
+                .from('CauHinhTuan')
+                .select('id, ten_tuan, khoa_sdb')
+                .eq('id', id)
+                .limit(1);
+
+            if (errCheck) {
+                alert("Lỗi khi kiểm tra tiết dạy: " + errCheck.message);
+                return;
+            }
+
+            const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+            const tuanStr = String(row?.tuan ?? '').trim();
+            const isLocked =
+                (typeof tuanLockMap !== 'undefined' && tuanLockMap && tuanLockMap[tuanStr] === true) ||
+                row?.da_khoa === true ||
+                row?.khoa_tuan === true;
+
+            if (isLocked) {
+                alert("Tuần này đã khóa sổ đầu bài, không thể xóa tiết dạy!");
+                return;
+            }
+
+            const { error: errDel } = await client
+                .from('ke_hoach_tuan')
+                .delete()
+                .eq('id', id);
+
+            if (errDel) {
+                alert("Lỗi khi xóa tiết dạy: " + errDel.message);
+                return;
+            }
+
+            alert("Đã xóa tiết dạy thành công!");
+            if (typeof loadTietDạyCuaGiaoVien === 'function') {
+                loadTietDạyCuaGiaoVien();
+            } else if (typeof loadTietDayCuaGiaoVien === 'function') {
+                loadTietDayCuaGiaoVien();
+            }
+        } catch (e) {
+            console.error("Lỗi hệ thống khi xóa tiết dạy:", e);
+            alert("Lỗi hệ thống khi xóa tiết dạy!");
+        }
+    }
+
+    window.xoaTietDạy = xoaTietDạy;
     //Gửi báo cáo đến giáo viên
  function chuanHoaTenThuMucKySo(maNhanSu, tenNhanSu) {
     const ma = String(maNhanSu || '').trim();
