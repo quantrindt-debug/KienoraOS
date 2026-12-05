@@ -814,13 +814,37 @@ input[type="date"] {
                 </div>
 
                 <!-- Khung chứa tổng thể, được thiết lập độ rộng tối đa và căn giữa chuẩn trang in A4 -->
-<div class="w-full max-w-5xl mx-auto space-y-4">
+<div class="w-full space-y-4">
 
     <!-- 1. KHU VỰC TIÊU ĐỀ PHÍA TRÊN (Đã được đồng bộ chiều rộng) -->
     <div class="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-2xs">
         <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">TRƯỜNG THPT NGUYỄN DUY TRINH</h2>
         <h1 class="text-base font-extrabold text-indigo-700 uppercase my-1">SƠ ĐỒ CHỖ NGỒI LỚP <span id="tieuDeTenLop">11A5</span></h1>
         <p class="text-[11px] text-slate-400 italic">Năm học: 2026 - 2027</p>
+    </div>
+
+    <!-- THANH CHỌN SƠ ĐỒ THEO TUẦN -->
+    <div class="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+        <div class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+            <span>📅 Sơ đồ theo tuần:</span>
+            <select
+                id="selectTuanSoDo"
+                onchange="chonSoDoTheoTuan(this.value)"
+                class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-indigo-700 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+                <option value="">-- Đang tải tuần --</option>
+            </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button
+                type="button"
+                onclick="taoTuanSoDoMoi()"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer"
+            >
+                + Thêm tuần mới
+            </button>
+        </div>
     </div>
 
     <!-- 2. THANH BẢNG ĐEN / BỤC GIẢNG -->
@@ -834,7 +858,8 @@ input[type="date"] {
         <!-- DÃY BÊN TRÁI (Tổ 1 & Tổ 2) -->
         <div class="space-y-4 bg-white p-4 rounded-lg border border-slate-200 shadow-sm">
             <div class="text-center font-bold text-xs text-indigo-700 uppercase border-b pb-2">
-                DÃY TRÁI                        </div>
+                DÃY TRÁI
+            </div>
             <!-- Danh sách các bàn trong dãy trái -->
             <div id="dayTraiContainer" class="space-y-3">
                 <!-- Ví dụ 1 bàn gồm 2 học sinh ngồi chung -->
@@ -872,9 +897,7 @@ input[type="date"] {
         </div>
 
     </div>
-</div>
-            </div>
-        </section>
+</div>        </section>
 
      <!-- TAB 4: QUẢN LÝ HỒ SƠ HỌC SINH -->
 <section id="tab-ho-so" class="hidden bg-white rounded-b-lg rounded-r-lg shadow-md p-6 border border-slate-200">
@@ -1040,7 +1063,7 @@ input[type="date"] {
                         </div>
                         <div>
                            <label class="block text-xs font-semibold text-slate-600 mb-1">Tổ</label>
-                            <input type="text" id="hs_edit_to" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                            <input type="text" id="hs_edit_to_so" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
                         </div>
                     </div>
 
@@ -3475,7 +3498,7 @@ window.hs_suaThongTin = async function(ma_hs) {
             setVal('hs_edit_dan_toc', hs.dan_toc);
             setVal('hs_edit_ton_giao', hs.ton_giao);
             setVal('hs_edit_quoc_tich', hs.quoc_tich || 'Việt Nam');
-            setVal('hs_edit_to', hs.to);
+            setVal('hs_edit_to_so', hs.to_so);
             setVal('hs_edit_so_can_cuoc', hs.so_can_cuoc);
             setVal('hs_edit_ngay_cap', hienThiNgayVN(hs.ngay_cap)); // Đã bọc hàm hiển thị VN
             setVal('hs_edit_dien_chinh_sach', hs.dien_chinh_sach); // Đã bọc hàm hiển thị VN
@@ -3594,7 +3617,7 @@ window.hs_luuThongTinSuaToanDien = async function() {
             ngay_vao_truong: chuyenDinhDangNgay(getVal('hs_edit_ngay_vao_truong')), // Đã bọc chuyển định dạng
             dien_thoai_sll: getVal('hs_edit_dthoai_sll'),
             email_sll: getVal('hs_edit_email_sll'),
-            to: getVal('hs_edit_to')
+            to: getVal('hs_edit_to_so')
         };
 
         // Thu thập dữ liệu Tab 2: dinh_danh_ca_nhan
@@ -4124,68 +4147,108 @@ async function taiDanhSachHocSinhVaSoDo(lopRaw) {
         let lop = String(lopRaw).replace(/^lớp\s+/i, '').trim();
 
         // Tên đầy đủ dạng "Lớp 11A5" (phục vụ cho việc tra cứu cột lop_hoc ở bảng cấu hình)
-        let tenLopDayDu = "Lớp " + lop; 
+        let tenLopDayDu = "Lớp " + lop;
 
-        // 💡 1. TỰ ĐỘNG CẬP NHẬT TÊN LỚP LÊN TIÊU ĐỀ SƠ ĐỒ
+        // 1. TỰ ĐỘNG CẬP NHẬT TÊN LỚP LÊN TIÊU ĐỀ SƠ ĐỒ
         let tieuDeEl = document.getElementById('tieuDeTenLop');
         if (tieuDeEl) {
-            tieuDeEl.textContent = lop; // Sẽ hiển thị tên lớp (ví dụ: 11A5) lên tiêu đề
+            tieuDeEl.textContent = lop;
         }
 
         // 2. Tải danh sách học sinh từ bảng 'hoc_sinh'
         let { data, error } = await db
             .from('hoc_sinh')
             .select('*')
-            .eq('ma_lop', lop); 
+            .eq('ma_lop', lop);
 
         if (error) throw error;
-        
+
         currentClassStudents = data || [];
 
-        // 💡 3. TẢI THÊM CẤU HÌNH VỊ TRÍ TỔ TỪ BẢNG 'cau_hinh_lop_hoc_ckcl' DỰA VÀO CỘT 'lop_hoc'
+        // 3. TẢI CẤU HÌNH VỊ TRÍ TỔ & DANH SÁCH TUẦN TỪ BẢNG 'cau_hinh_lop_hoc_ckcl'
         let { data: configData, error: configError } = await db
             .from('cau_hinh_lop_hoc_ckcl')
             .select('vi_tri_to_json')
             .eq('lop_hoc', tenLopDayDu)
             .maybeSingle();
 
+        if (configError) throw configError;
+
+        let thuTuTo = { s1: 1, s2: 2, s3: 3, s4: 4 };
+        let chiTietBan = {};
+        let banRowCapacity = {};
+        let danhSachTuan = [];
+        let tuanDuocChon = '';
+
         if (configData && configData.vi_tri_to_json) {
             try {
-                let parsedData = JSON.parse(configData.vi_tri_to_json);
-                
-                let thuTuTo = parsedData.thu_tu_to || { s1: 1, s2: 2, s3: 3, s4: 4 };
-                let chiTietBan = parsedData.chi_tiet_ban || parsedData;
+                let parsedData = typeof configData.vi_tri_to_json === 'string'
+                    ? JSON.parse(configData.vi_tri_to_json)
+                    : configData.vi_tri_to_json;
 
-                window.viTriTo = thuTuTo;
-                window.chiTietBanHienTai = chiTietBan; 
+                const theoTuan = (parsedData && typeof parsedData.theo_tuan === 'object' && parsedData.theo_tuan !== null)
+                    ? parsedData.theo_tuan
+                    : null;
 
-                // 💡 BỔ SUNG ĐOẠN NÀY ĐỂ GIAO DIỆN BIẾT CHÍNH XÁC BÀN NÀO CÓ BAO NHIÊU EM (3, 4 hoặc 5)
-                window.banRowCapacity = {};
-                for (let toKey in chiTietBan) {
-                    let toNum = toKey.replace('to_', '');
-                    let danhSachBan = chiTietBan[toKey];
-                    if (Array.isArray(danhSachBan)) {
-                        danhSachBan.forEach((banArr, idxRow) => {
-                            let key = `Tổ ${toNum}_${idxRow}`;
-                            window.banRowCapacity[key] = banArr.length; // Lưu số ghế thực tế của bàn này
-                        });
+                if (theoTuan && Object.keys(theoTuan).length > 0) {
+                    danhSachTuan = Object.keys(theoTuan);
+
+                    const selTuan = document.getElementById('selectTuanSoDo');
+                    const tuanUuTien =
+                        window.currentWeekSoDo ||
+                        parsedData.tuan_hien_tai ||
+                        danhSachTuan[danhSachTuan.length - 1];
+
+                    tuanDuocChon = danhSachTuan.includes(tuanUuTien)
+                        ? tuanUuTien
+                        : danhSachTuan[danhSachTuan.length - 1];
+
+                    if (selTuan && danhSachTuan.includes(selTuan.value)) {
+                        tuanDuocChon = selTuan.value;
+                    }
+
+                    window.currentWeekSoDo = tuanDuocChon;
+                    const duLieuTuan = theoTuan[tuanDuocChon] || {};
+
+                    thuTuTo = duLieuTuan.thu_tu_to || parsedData.thu_tu_to || thuTuTo;
+                    chiTietBan = duLieuTuan.chi_tiet_ban || parsedData.chi_tiet_ban || {};
+                    banRowCapacity = duLieuTuan.ban_row_capacity || parsedData.ban_row_capacity || {};
+                } else {
+                    thuTuTo = parsedData.thu_tu_to || thuTuTo;
+                    chiTietBan = parsedData.chi_tiet_ban || parsedData;
+                    banRowCapacity = parsedData.ban_row_capacity || {};
+                }
+
+                // Nếu chưa có banRowCapacity lưu sẵn thì tính từ chiTietBan
+                if (!banRowCapacity || Object.keys(banRowCapacity).length === 0) {
+                    banRowCapacity = {};
+                    for (let toKey in chiTietBan) {
+                        let toNum = toKey.replace('to_', '');
+                        let danhSachBan = chiTietBan[toKey];
+                        if (Array.isArray(danhSachBan)) {
+                            danhSachBan.forEach((banArr, idxRow) => {
+                                if (Array.isArray(banArr)) {
+                                    banRowCapacity[`Tổ ${toNum}_${idxRow}`] = banArr.length;
+                                }
+                            });
+                        }
                     }
                 }
 
-                // Khôi phục vị trí ghế cho học sinh
+                // Khôi phục vị trí ghế và tổ cho học sinh
                 for (let toKey in chiTietBan) {
                     let toNum = toKey.replace('to_', '');
                     let danhSachBanCuaTo = chiTietBan[toKey];
-                    
+
                     if (Array.isArray(danhSachBanCuaTo)) {
                         let globalViTriCounter = 1;
                         danhSachBanCuaTo.forEach((banArray) => {
                             if (Array.isArray(banArray)) {
-                                banArray.forEach(studentId => {
-                                    let hs = currentClassStudents.find(item => String(item.id) === String(studentId));
+                                banArray.forEach((studentId) => {
+                                    let hs = currentClassStudents.find((item) => String(item.id) === String(studentId));
                                     if (hs) {
                                         hs.to_so = Number(toNum);
-                                        hs.vi_tri_ngoi = globalViTriCounter; 
+                                        hs.vi_tri_ngoi = globalViTriCounter;
                                     }
                                     globalViTriCounter++;
                                 });
@@ -4193,18 +4256,38 @@ async function taiDanhSachHocSinhVaSoDo(lopRaw) {
                         });
                     }
                 }
-                console.log("✅ Đã khôi phục toàn bộ cấu trúc tổ và bàn chi tiết!");
+
+                console.log(`✅ Đã khôi phục sơ đồ lớp ${tenLopDayDu}${tuanDuocChon ? ` [${tuanDuocChon}]` : ''}!`);
             } catch (e) {
                 console.error("Lỗi phân tích cú pháp JSON vị trí tổ:", e);
-                window.viTriTo = { s1: 1, s2: 2, s3: 3, s4: 4 };
             }
-        } else {
-            window.viTriTo = { s1: 1, s2: 2, s3: 3, s4: 4 };
         }
+
+        window.viTriTo = thuTuTo;
+        window.chiTietBanHienTai = chiTietBan;
+        window.banRowCapacity = banRowCapacity;
+
+        // Cập nhật danh sách tuần vào dropdown khi chọn lớp
+        if (typeof capNhatDropdownTuan === 'function') {
+            capNhatDropdownTuan(danhSachTuan, tuanDuocChon);
+        } else {
+            const selTuan = document.getElementById('selectTuanSoDo');
+            if (selTuan && selTuan.tagName === 'SELECT') {
+                if (danhSachTuan.length > 0) {
+                    selTuan.innerHTML = danhSachTuan
+                        .map((t) => `<option value="${t}">${t}</option>`)
+                        .join('');
+                    if (tuanDuocChon) selTuan.value = tuanDuocChon;
+                } else {
+                    selTuan.innerHTML = '<option value="">-- Chưa lưu tuần --</option>';
+                }
+            }
+        }
+
         // 4. Hiển thị sơ đồ lên giao diện
         hienThiSoDoLenGiaoDien(currentClassStudents);
 
-     } catch (err) {
+    } catch (err) {
         console.error("Lỗi tải học sinh hoặc cấu hình sơ đồ:", err);
         alert("❌ Không thể tải danh sách học sinh hoặc cấu hình lớp.");
     }
@@ -4949,14 +5032,103 @@ function taoHtmlDanhSachTheoTo(danhSachTo, tenToMacDinh) {
 
 
 // Thuật toán tự động xếp theo tổ chuẩn
-function xepTheoTo() {
-    if (currentClassStudents.length === 0) {
+async function xepTheoTo() {
+    const selLop =
+        document.getElementById('selectClassSodo') ||
+        document.getElementById('selectClassReport') ||
+        document.getElementById('selectLop');
+    const maLop = String(
+        selLop?.value ||
+        window.currentClassCode ||
+        window.selectedClass ||
+        currentClassStudents?.[0]?.ma_lop ||
+        ''
+    ).trim();
+
+    if (!maLop && (!Array.isArray(currentClassStudents) || currentClassStudents.length === 0)) {
         alert("⚠ Vui lòng chọn lớp có dữ liệu học sinh trước!");
         return;
     }
-    currentClassStudents.sort((a, b) => Number(a.to_so || a.to || 0) - Number(b.to_so || b.to || 0));
-    hienThiSoDoLenGiaoDien(currentClassStudents);
-    alert("✅ Đã sắp xếp lại vị trí theo đúng thứ tự các Tổ!");
+
+    const client =
+        (typeof db !== 'undefined' && db && typeof db.from === 'function' ? db : null) ||
+        (window.db && typeof window.db.from === 'function' ? window.db : null) ||
+        (window._supabase && typeof window._supabase.from === 'function' ? window._supabase : null) ||
+        (window.supabase && typeof window.supabase.from === 'function' ? window.supabase : null) ||
+        (typeof layDbNhatKy === 'function' ? layDbNhatKy() : null);
+
+    const tenBangHs = typeof TABLE_HO_SO !== 'undefined' ? TABLE_HO_SO : 'hoc_sinh';
+
+    let dsNguon = Array.isArray(currentClassStudents) ? [...currentClassStudents] : [];
+    if (client && maLop) {
+        const { data, error } = await client
+            .from(tenBangHs)
+            .select('*')
+            .eq('ma_lop', maLop);
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+            dsNguon = data;
+        }
+    }
+
+    if (dsNguon.length === 0) {
+        alert("⚠ Không tìm thấy dữ liệu học sinh của lớp trên CSDL!");
+        return;
+    }
+
+    const laySoTo = (hs) => {
+        const raw = hs?.to_so ?? hs?.to ?? hs?.to_hoc_tap ?? hs?.nhom ?? '';
+        const m = String(raw).match(/\d+/);
+        const n = m ? parseInt(m[0], 10) : NaN;
+        return Number.isInteger(n) && n > 0 ? n : 999;
+    };
+
+    const layTenHs = (hs) => String(hs?.ho_va_ten || hs?.ho_ten || hs?.ten || '').trim();
+
+    const soSanhTrongTo = (a, b) => {
+        const sttA = Number(a?.stt ?? a?.so_thu_tu);
+        const sttB = Number(b?.stt ?? b?.so_thu_tu);
+        if (!Number.isNaN(sttA) && !Number.isNaN(sttB) && sttA !== sttB) {
+            return sttA - sttB;
+        }
+        return layTenHs(a).localeCompare(layTenHs(b), 'vi', { sensitivity: 'base' });
+    };
+
+    const nhomTheoTo = new Map();
+    [1, 2, 3, 4].forEach((soTo) => nhomTheoTo.set(soTo, []));
+
+    dsNguon.forEach((hs) => {
+        const soTo = laySoTo(hs);
+        if (!nhomTheoTo.has(soTo)) nhomTheoTo.set(soTo, []);
+        nhomTheoTo.get(soTo).push(hs);
+    });
+
+    const danhSachDaXep = [];
+    Array.from(nhomTheoTo.keys())
+        .sort((a, b) => a - b)
+        .forEach((soTo) => {
+            const dsTrongTo = nhomTheoTo.get(soTo) || [];
+            dsTrongTo.sort(soSanhTrongTo);
+            danhSachDaXep.push(...dsTrongTo);
+        });
+
+    danhSachDaXep.forEach((hs, idx) => {
+        if ('stt' in hs) hs.stt = idx + 1;
+        if ('so_thu_tu' in hs) hs.so_thu_tu = idx + 1;
+    });
+
+    currentClassStudents = danhSachDaXep;
+
+    // Gọi đúng hàm vẽ lại sơ đồ chỗ ngồi giống như khi đổi chỗ 2 học sinh
+    if (typeof renderSoDoChoNgoi === 'function') {
+        renderSoDoChoNgoi(currentClassStudents);
+    } else if (typeof veSoDo === 'function') {
+        veSoDo(currentClassStudents);
+    } else if (typeof capNhatSoDo === 'function') {
+        capNhatSoDo(currentClassStudents);
+    }
+
+    alert("✅ Đã sắp xếp lại chỗ ngồi theo thứ tự Tổ 1 đến Tổ 4!");
 }
 
 // Thuật toán tự động xếp theo chiều cao
@@ -4971,6 +5143,22 @@ function xepTheoChieuCao() {
 }
 
 
+function layMaTuanSoDo() {
+    const el =
+        document.getElementById('selectTuanSoDo') ||
+        document.getElementById('inputTuanSoDo') ||
+        document.getElementById('tuanSoDo');
+    const val = String(el?.value ?? window.currentWeekSoDo ?? '').trim();
+    if (val) return val;
+
+    // Mặc định theo năm + tuần hiện tại (VD: 2026-W49)
+    const now = new Date();
+    const firstJan = new Date(now.getFullYear(), 0, 1);
+    const days = Math.floor((now - firstJan) / 86400000);
+    const weekNum = Math.ceil((days + firstJan.getDay() + 1) / 7);
+    return `${now.getFullYear()}-W${String(weekNum).padStart(2, '0')}`;
+}
+
 async function luuSoDoChoNgoi() {
     let lop = document.getElementById('selectLopSoDo')?.value;
     if (!lop) {
@@ -4978,7 +5166,6 @@ async function luuSoDoChoNgoi() {
         return;
     }
 
-    // Kiểm tra quyền GVCN
     if (!isAdmin) {
         const lopChuNhiemChuan = String(currentSession.lopChuNhiem || "").trim();
         if (String(lop).trim() !== lopChuNhiemChuan) {
@@ -4987,33 +5174,30 @@ async function luuSoDoChoNgoi() {
         }
     }
 
-    try {
-        console.log("🚀 Bắt đầu đóng gói cấu trúc bàn và lưu sơ đồ...");
+    const maTuan = layMaTuanSoDo();
 
-        // 💡 1. TỰ ĐỘNG GOM NHÓM BÀN DỰA TRÊN SỨC CHỨA THỰC TẾ (window.banRowCapacity) VÀ currentClassStudents
+    try {
+        console.log(`🚀 Bắt đầu đóng gói cấu trúc bàn và lưu sơ đồ cho [${maTuan}]...`);
+
+        // 1. Gom nhóm bàn theo sức chứa thực tế và currentClassStudents
         let danhSachBanCuaCacTo = {};
 
         for (let t = 1; t <= 4; t++) {
             danhSachBanCuaCacTo[`to_${t}`] = [];
-            
-            // Lọc danh sách học sinh thuộc tổ t
+
             let hsCuaTo = currentClassStudents.filter(hs => Number(hs.to_so || hs.to || hs.nhom) === t);
-            
+
             let studentIndex = 0;
             let rowIndex = 0;
 
             while (studentIndex < hsCuaTo.length) {
                 let tenToText = `Tổ ${t}`;
                 let key = `${tenToText}_${rowIndex}`;
-                
-                // Lấy sức chứa bàn từ window.banRowCapacity (mặc định là 4 nếu chưa đổi)
                 let capacity = (window.banRowCapacity && window.banRowCapacity[key]) || 4;
-                
-                // Cắt một mảng học sinh cho bàn này
+
                 let banHop = hsCuaTo.slice(studentIndex, studentIndex + capacity);
                 if (banHop.length === 0) break;
 
-                // Lấy danh sách ID học sinh trong bàn này
                 let idsInTable = banHop.map(hs => isNaN(hs.id) ? hs.id : Number(hs.id));
                 danhSachBanCuaCacTo[`to_${t}`].push(idsInTable);
 
@@ -5022,18 +5206,64 @@ async function luuSoDoChoNgoi() {
             }
         }
 
-        // Kiểm tra log xem dữ liệu đã gom đủ chưa (có bàn 3 em, 5 em không)
-        console.log("🔍 DỮ LIỆU CHI TIẾT BÀN CHUẨN BỊ LƯU:", JSON.stringify(danhSachBanCuaCacTo, null, 2));
+        const thuTuToHienTai = JSON.parse(JSON.stringify(window.viTriTo || { s1: 1, s2: 2, s3: 3, s4: 4 }));
+        const banRowCapacityHienTai = JSON.parse(JSON.stringify(window.banRowCapacity || {}));
 
-        // 2. Đóng gói đầy đủ cả thứ tự tổ và chi tiết bàn vào Object JSON tổng
-        let duLieuLuu = {
-            thu_tu_to: window.viTriTo || { s1: 1, s2: 2, s3: 3, s4: 4 },
-            chi_tiet_ban: danhSachBanCuaCacTo
+        // 2. Đọc cấu hình cũ để giữ nguyên các tuần đã lưu trước đó
+        let maLopHienTai = String(lop).trim();
+        let tenLopDayDu = "Lớp " + maLopHienTai.replace(/^lớp\s+/i, '').trim();
+
+        let { data: existingRows, error: checkError } = await db
+            .from('cau_hinh_lop_hoc_ckcl')
+            .select('id, vi_tri_to_json')
+            .eq('lop_hoc', tenLopDayDu);
+
+        if (checkError) throw checkError;
+
+        let parsedCu = {};
+        if (existingRows && existingRows.length > 0 && existingRows[0].vi_tri_to_json) {
+            try {
+                parsedCu = typeof existingRows[0].vi_tri_to_json === 'string'
+                    ? JSON.parse(existingRows[0].vi_tri_to_json)
+                    : existingRows[0].vi_tri_to_json;
+            } catch (e) {
+                parsedCu = {};
+            }
+        }
+
+        const theoTuan = (parsedCu && typeof parsedCu.theo_tuan === 'object' && parsedCu.theo_tuan !== null)
+            ? { ...parsedCu.theo_tuan }
+            : {};
+
+        // Nếu trước đây đã có dữ liệu sơ đồ cũ chưa gắn tuần, lưu dự phòng vào "tuan_mac_dinh"
+        if (!theoTuan.tuan_mac_dinh && parsedCu && parsedCu.chi_tiet_ban) {
+            theoTuan.tuan_mac_dinh = {
+                thu_tu_to: parsedCu.thu_tu_to || { s1: 1, s2: 2, s3: 3, s4: 4 },
+                chi_tiet_ban: parsedCu.chi_tiet_ban,
+                ban_row_capacity: parsedCu.ban_row_capacity || {},
+                cap_nhat_luc: parsedCu.cap_nhat_luc || ''
+            };
+        }
+
+        // Ghi riêng sơ đồ của tuần đang lưu
+        theoTuan[maTuan] = {
+            thu_tu_to: thuTuToHienTai,
+            chi_tiet_ban: danhSachBanCuaCacTo,
+            ban_row_capacity: banRowCapacityHienTai,
+            cap_nhat_luc: new Date().toISOString()
         };
 
-        let chuoiViTriTo = JSON.stringify(duLieuLuu);
+        const duLieuLuu = {
+            tuan_hien_tai: maTuan,
+            thu_tu_to: thuTuToHienTai,
+            chi_tiet_ban: danhSachBanCuaCacTo,
+            ban_row_capacity: banRowCapacityHienTai,
+            theo_tuan: theoTuan
+        };
 
-        // 3. Cập nhật vị trí và tổ vào bảng `hoc_sinh` (tương thích ngược)
+        const chuoiViTriTo = JSON.stringify(duLieuLuu);
+
+        // 3. Cập nhật vị trí và tổ vào bảng `hoc_sinh`
         for (let hs of currentClassStudents) {
             let cleanToSo = (hs.to_so !== undefined && hs.to_so !== "" && !isNaN(hs.to_so)) ? Number(hs.to_so) : null;
             let cleanViTri = (hs.vi_tri_ngoi !== undefined && hs.vi_tri_ngoi !== "" && !isNaN(hs.vi_tri_ngoi)) ? Number(hs.vi_tri_ngoi) : null;
@@ -5041,26 +5271,15 @@ async function luuSoDoChoNgoi() {
 
             await db
                 .from('hoc_sinh')
-                .update({ 
+                .update({
                     to_so: cleanToSo,
-                    vi_tri_ngoi: cleanViTri 
+                    vi_tri_ngoi: cleanViTri
                 })
                 .eq('id', studentId);
         }
 
         // 4. Lưu cấu hình tổng hợp vào bảng `cau_hinh_lop_hoc_ckcl`
-        let maLopHienTai = String(lop).trim();
-        let tenLopDayDu = "Lớp " + maLopHienTai.replace(/^lớp\s+/i, '').trim();
-
-        console.log("📌 Đang lưu cấu hình sơ đồ cho lớp:", tenLopDayDu);
-
-        let { data: existingRows, error: checkError } = await db
-            .from('cau_hinh_lop_hoc_ckcl')
-            .select('id')
-            .eq('lop_hoc', tenLopDayDu);
-
         let configError = null;
-
         if (existingRows && existingRows.length > 0) {
             let res = await db
                 .from('cau_hinh_lop_hoc_ckcl')
@@ -5070,7 +5289,7 @@ async function luuSoDoChoNgoi() {
         } else {
             let res = await db
                 .from('cau_hinh_lop_hoc_ckcl')
-                    .insert([
+                .insert([
                     { lop_hoc: tenLopDayDu, vi_tri_to_json: chuoiViTriTo }
                 ]);
             configError = res.error;
@@ -5080,8 +5299,10 @@ async function luuSoDoChoNgoi() {
             console.error("❌ Lỗi lưu cấu hình sơ đồ:", configError.message);
             alert("⚠ Lỗi khi lưu cấu hình sơ đồ: " + configError.message);
         } else {
-            console.log("✅ Đã lưu thành công sơ đồ chỗ ngồi vào CSDL!");
-            alert("💾 Đã hoàn tất quá trình lưu sơ đồ chỗ ngồi!");
+            window.currentWeekSoDo = maTuan;
+            capNhatDropdownTuan(Object.keys(theoTuan), maTuan);
+            console.log(`✅ Đã lưu thành công sơ đồ [${maTuan}] vào CSDL!`);
+            alert(`💾 Đã lưu sơ đồ cho [${maTuan}] (không ảnh hưởng các tuần khác)!`);
         }
 
         if (typeof taiDanhSachHocSinhVaSoDo === 'function') {
@@ -5093,25 +5314,294 @@ async function luuSoDoChoNgoi() {
         alert("❌ Lỗi khi lưu sơ đồ: " + err.message);
     }
 }
+//Các hàm hiện thi sơ đò theo tuần
+function capNhatDropdownTuan(danhSachTuan = [], tuanDangChon = '') {
+    const sel = document.getElementById('selectTuanSoDo');
+    if (!sel || sel.tagName !== 'SELECT') return;
+
+    const tuanSet = new Set(danhSachTuan.filter(Boolean));
+    if (tuanDangChon) tuanSet.add(tuanDangChon);
+
+    const dsSapXep = Array.from(tuanSet).sort((a, b) => String(a).localeCompare(String(b), 'vi'));
+    sel.innerHTML = dsSapXep
+        .map(t => `<option value="${t}">${t}</option>`)
+        .join('');
+
+    if (tuanDangChon && dsSapXep.includes(tuanDangChon)) {
+        sel.value = tuanDangChon;
+    }
+}
+
+async function chonSoDoTheoTuan(maTuanChon) {
+    const selLop =
+        document.getElementById('selectLopSoDo') ||
+        document.getElementById('selectClassSodo') ||
+        document.getElementById('selectLop');
+    const lop = String(
+        selLop?.value ||
+        document.getElementById('tieuDeTenLop')?.textContent ||
+        window.currentClassCode ||
+        ''
+    ).trim();
+
+    const maTuan = String(maTuanChon || document.getElementById('selectTuanSoDo')?.value || '').trim();
+    if (!lop || !maTuan) return;
+
+    window.currentWeekSoDo = maTuan;
+
+    const tenLopSach = lop.replace(/^lớp\s+/i, '').trim();
+    const tenLopDayDu = "Lớp " + tenLopSach;
+
+    // Thử tìm theo "Lớp ..." trước, nếu không có thì thử tên gốc
+    let { data: rows, error } = await db
+        .from('cau_hinh_lop_hoc_ckcl')
+        .select('lop_hoc, vi_tri_to_json')
+        .in('lop_hoc', [tenLopDayDu, lop, tenLopSach]);
+
+    if (error) {
+        console.error("❌ Lỗi 400 khi tải sơ đồ theo tuần:", error);
+        return;
+    }
+
+    const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    if (!row || !row.vi_tri_to_json) return;
+
+    let parsed = {};
+    try {
+        parsed = typeof row.vi_tri_to_json === 'string'
+            ? JSON.parse(row.vi_tri_to_json)
+            : (row.vi_tri_to_json || {});
+    } catch (e) {
+        console.error("❌ Lỗi parse JSON vi_tri_to_json:", e);
+        return;
+    }
+
+    const theoTuan = parsed.theo_tuan || {};
+    if (typeof capNhatDropdownTuan === 'function') {
+        capNhatDropdownTuan(Object.keys(theoTuan), maTuan);
+    }
+
+    const duLieuTuan = theoTuan[maTuan];
+    if (!duLieuTuan) {
+        console.warn("Không tìm thấy dữ liệu cho tuần:", maTuan, "Các tuần có sẵn:", Object.keys(theoTuan));
+        return;
+    }
+
+    if (duLieuTuan.thu_tu_to) window.viTriTo = duLieuTuan.thu_tu_to;
+    if (duLieuTuan.ban_row_capacity) window.banRowCapacity = duLieuTuan.ban_row_capacity;
+
+    // Sắp xếp lại danh sách học sinh theo chi_tiet_ban của tuần được chọn
+    if (Array.isArray(currentClassStudents) && currentClassStudents.length > 0 && duLieuTuan.chi_tiet_ban) {
+        const thuTuId = [];
+        for (let t = 1; t <= 4; t++) {
+            const cacBan = duLieuTuan.chi_tiet_ban[`to_${t}`] || [];
+            cacBan.forEach((banIds) => {
+                if (Array.isArray(banIds)) {
+                    banIds.forEach((id) => {
+                        thuTuId.push({ id: String(id), to: t, viTri: thuTuId.length + 1 });
+                    });
+                }
+            });
+        }
+
+        const mapViTri = new Map(thuTuId.map((item) => [item.id, item]));
+        currentClassStudents.forEach((hs) => {
+            const info = mapViTri.get(String(hs.id));
+            if (info) {
+                hs.to_so = info.to;
+                hs.vi_tri_ngoi = info.viTri;
+            }
+        });
+
+        currentClassStudents.sort((a, b) => {
+            const pa = mapViTri.get(String(a.id))?.viTri ?? 9999;
+            const pb = mapViTri.get(String(b.id))?.viTri ?? 9999;
+            return pa - pb;
+        });
+    }
+
+    // Vẽ lại giao diện sơ đồ
+    if (typeof renderSoDoChoNgoi === 'function') {
+        renderSoDoChoNgoi(currentClassStudents);
+    } else if (typeof renderSoDoTuDanhSach === 'function') {
+        renderSoDoTuDanhSach(currentClassStudents);
+    } else if (typeof veSoDo === 'function') {
+        veSoDo(currentClassStudents);
+    } else if (typeof hienThiSoDoLenGiaoDien === 'function') {
+        hienThiSoDoLenGiaoDien(currentClassStudents);
+    }
+}
+//Tiếp tục các hàm làm việc với sơ đồ chỗ ngồi thêm tuần chọn tuần làm việc
+function taoTuanSoDoMoi() {
+    const sel = document.getElementById('selectTuanSoDo');
+    const goiY = `Tuần ${ (sel?.options.length || 0) + 1 }`;
+    const tenTuan = prompt("Nhập tên/mã tuần mới (VD: Tuần 2 hoặc 2026-W50):", goiY);
+    if (!tenTuan || !tenTuan.trim()) return;
+
+    const maTuan = tenTuan.trim();
+    window.currentWeekSoDo = maTuan;
+
+    if (sel) {
+        const daCo = Array.from(sel.options).some(opt => opt.value === maTuan);
+        if (!daCo) {
+            const opt = document.createElement('option');
+            opt.value = maTuan;
+            opt.textContent = maTuan;
+            sel.appendChild(opt);
+        }
+        sel.value = maTuan;
+    }
+
+    alert(`📌 Đã chuyển sang [${maTuan}]. Thầy sắp xếp chỗ ngồi rồi bấm Lưu sơ đồ để lưu riêng cho tuần này.`);
+}
+
 //In sơ đồ
 function inSoDoNgang() {
-    // Thêm một thẻ style tạm thời để ép trình duyệt nhận diện khổ ngang ngay khi gọi lệnh print
+    const selTuan = document.getElementById('selectTuanSoDo');
+    const tenTuanHienTai = selTuan
+        ? (selTuan.options[selTuan.selectedIndex]?.textContent || selTuan.value || window.currentWeekSoDo || '')
+        : (window.currentWeekSoDo || '');
+
+    let printWeekSpan = document.getElementById('printWeekLabel');
+    if (!printWeekSpan && selTuan && selTuan.parentElement) {
+        printWeekSpan = document.createElement('span');
+        printWeekSpan.id = 'printWeekLabel';
+        printWeekSpan.style.display = 'none';
+        selTuan.parentElement.appendChild(printWeekSpan);
+    }
+    if (printWeekSpan) {
+        printWeekSpan.textContent = tenTuanHienTai;
+    }
+
+    // Tự động đánh dấu thanh chứa các nút điều khiển phía trên để ẩn hẳn khi in
+    const btnThamChieu =
+        document.querySelector('[onclick*="inSoDoNgang"]') ||
+        document.querySelector('[onclick*="luuSoDoChoNgoi"]') ||
+        document.querySelector('[onclick*="xepTheoTo"]');
+    const thanhNut = btnThamChieu ? btnThamChieu.closest('div.rounded-xl, div.rounded-lg, div.flex.flex-wrap') : null;
+    if (thanhNut && !thanhNut.contains(document.getElementById('selectTuanSoDo'))) {
+        thanhNut.classList.add('no-print-toolbar');
+    }
+
     let printStyle = document.getElementById('dynamic-print-style');
     if (!printStyle) {
         printStyle = document.createElement('style');
         printStyle.id = 'dynamic-print-style';
-        printStyle.innerHTML = `
-            @media print {
-                @page {
-                    size: A4 landscape !important;
-                    margin: 2mm !important;
-                }
-            }
-        `;
         document.head.appendChild(printStyle);
     }
-    
-    // Gọi lệnh in của trình duyệt
+
+    printStyle.innerHTML = `
+        @media print {
+            @page {
+                size: A4 landscape !important;
+                margin: 5mm !important;
+            }
+
+            html, body {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            /* Ẩn thanh nút phía trên và các nút thao tác nhỏ */
+            .no-print-toolbar,
+            button,
+            #btnThemTuanSoDo,
+            [onclick*="chuyenBan"],
+            [onclick*="doiTo"],
+            [onclick*="themGhe"],
+            [onclick*="botGhe"],
+            [onclick*="xepTheoTo"],
+            [onclick*="xepTheoChieuCao"],
+            [onclick*="doiDay"],
+            [onclick*="inSoDoNgang"],
+            [onclick*="luuSoDoChoNgoi"] {
+                display: none !important;
+            }
+
+            /* Hiển thị tên tuần thay cho select */
+            #selectTuanSoDo {
+                display: none !important;
+            }
+            #printWeekLabel {
+                display: inline-block !important;
+                font-weight: 700 !important;
+                color: #4338ca !important;
+                font-size: 12px !important;
+            }
+
+            /* Mở rộng hết chiều ngang các khung bọc sơ đồ */
+            .w-full,
+            [class*="max-w-"] {
+                max-width: 100% !important;
+                width: 100% !important;
+            }
+
+            /* Ép lưới 2 dãy Trái - Phải phủ kín chiều ngang trang in */
+            .grid.md\\:grid-cols-2,
+            .grid.grid-cols-1.md\\:grid-cols-2 {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr !important;
+                gap: 12px !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 8px !important;
+                margin: 0 !important;
+                box-sizing: border-box !important;
+            }
+
+            /* Đảm bảo từng cột Dãy Trái & Dãy Phải chiếm trọn 50% phần của mình */
+            .grid.md\\:grid-cols-2 > div,
+            .grid.grid-cols-1.md\\:grid-cols-2 > div {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                box-sizing: border-box !important;
+            }
+
+            /* Xếp ngang các ghế trong từng bàn và chia đều */
+            #dayTraiContainer .grid,
+            #dayPhaiContainer .grid,
+            [id*="Container"] .grid[class*="grid-cols-"] {
+                display: flex !important;
+                flex-direction: row !important;
+                align-items: stretch !important;
+                gap: 4px !important;
+                width: 100% !important;
+            }
+
+            #dayTraiContainer .grid > div,
+            #dayPhaiContainer .grid > div,
+            [id*="Container"] .grid[class*="grid-cols-"] > div {
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+                padding: 4px 3px !important;
+                overflow: hidden !important;
+            }
+
+            #dayTraiContainer .grid span,
+            #dayPhaiContainer .grid span,
+            [id*="Container"] .grid[class*="grid-cols-"] span {
+                font-size: 9.5px !important;
+                line-height: 1.2 !important;
+                word-break: break-word !important;
+            }
+
+            /* Chống cắt đôi bàn hoặc khối tổ giữa trang */
+            #dayTraiContainer > div,
+            #dayPhaiContainer > div,
+            #dayTraiContainer > div > div,
+            #dayPhaiContainer > div > div {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+        }
+    `;
+
     window.print();
 }
 //Hàm nháy đúp vào học sinh trên sơ đồ để cập  nhật điểm và quản lý lớp
@@ -5521,7 +6011,7 @@ tbody.innerHTML = danhSach.map((hs, index) => `
         <td class="border border-slate-200 p-2 font-bold text-slate-800">${hs.ho_va_ten || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.gioi_tinh || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.ngay_sinh || ''}</td>
-        <td class="border border-slate-200 p-2 text-center">${hs.to_hoc || hs.to || ''}</td>
+        <td class="border border-slate-200 p-2 text-center">${hs.to_hoc || hs.to_so || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.dien_toai || hs.dien_thoai_sll || ''}</td>         
         <td class="border border-slate-200 p-2 text-center">${hs.dien_chinh_sach || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.ghi_chu || ''}</td>
@@ -5657,7 +6147,7 @@ window.hs_suaThongTin = async function(ma_hs) {
             setVal('dd_nhiem_vu_phu_trach', dd.data.nhiem_vu_phu_trach);
             setVal('dd_nha_xa_tren_5km', dd.data.nha_xa_tren_5km);
             setVal('dd_cho_ngoi', dd.data.cho_ngoi);
-            setVal('dd_to', dd.data.to);
+            setVal('dd_to', dd.data.to_so);
         }
 
         // Đổ dữ liệu Gia đình
@@ -9973,6 +10463,7 @@ async function scn_ghiVoiTuDongBoCotLoi(client, lop, tuan, payloadBanDau) {
         setTimeout(() => window.scn_ganNutGanBanhXe(), 200);
     }
 })();
+
     </script>
 </body>
 </html>
