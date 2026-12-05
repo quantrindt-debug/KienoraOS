@@ -399,8 +399,9 @@
                                 <option value="Toán-Tin">Tổ Toán - Tin</option>
                                 <option value="Ngữ-Văn">Tổ Ngữ Văn</option>
                                 <option value="Ngoại-Ngữ">Tổ Ngoại Ngữ</option>
-                                <option value="Lý-Hóa-Sinh">Tổ Khoa học xã hội</option>
-                                <option value="Lý-Hóa-Sinh">Tổ Khoa học tự nhiên</option>
+                                <option value="khoa-Học-Xã-Hội">Tổ Khoa học xã hội</option>
+                                <option value="Khoa-Học-Tự-Nhiên">Tổ Khoa học tự nhiên</option>
+                                <option value="BGH">Ban giám hiệu</option>
                             </select>
                         </div>
                     </div>
@@ -542,7 +543,7 @@
                 </div>
             </div>
             <div class="p-3 border-t flex flex-wrap justify-between items-center gap-2">
-                <span class="text-[11px] text-amber-700">Lưu ý: Đây là ảnh chữ ký hiển thị, không phải chữ ký số PAdES. Bản gốc trên Drive được giữ nguyên.</span>
+                <span class="text-[11px] text-amber-700">Lưu ý: Đây là chữ ký nội bộ nhà trường.</span>
                 <div class="flex gap-2"><button onclick="closeSignPdfModal()" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Hủy</button><button id="save-signed-drive-btn" onclick="saveSignedDriveDocument()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>Chèn chữ ký và lưu Drive</button></div>
             </div>
         </div>
@@ -1172,17 +1173,31 @@ async function uploadFileToGoogleDrive(fileBlob, fileName, categoryType, subCate
         }
 
         function placeSignatureAt(event) {
-            const canvasEl = document.getElementById('sign-pdf-canvas');
-            const rect = canvasEl.getBoundingClientRect();
-            const overlay = document.getElementById('sign-preview-image');
-            const w = Math.min(170, canvasEl.width * 0.28);
-            overlay.style.width = w + 'px';
-            overlay.style.height = 'auto';
-            overlay.style.left = Math.max(0, Math.min(event.clientX - rect.left - w / 2, canvasEl.width - w)) + 'px';
-            overlay.style.top = Math.max(0, Math.min(event.clientY - rect.top - 22, canvasEl.height - 50)) + 'px';
-            overlay.style.display = 'block';
-            signOverlayPlaced = true;
-        }
+    const canvasEl = document.getElementById('sign-pdf-canvas');
+    if (!canvasEl) return;
+
+    const rect = canvasEl.getBoundingClientRect();
+    const overlay = document.getElementById('sign-signature-box') || document.getElementById('sign-preview-image');
+    if (!overlay) return;
+
+    const baseWidth = rect.width || canvasEl.width || 600;
+    const baseHeight = rect.height || canvasEl.height || 800;
+    const w = Math.min(170, baseWidth * 0.28);
+
+    const isSeal = Boolean(window.currentUser && currentUser.isSeal); // hoặc điều kiện nhận diện con dấu nhà trường
+    overlay.style.width = w + 'px';
+    overlay.style.height = isSeal ? (w + 'px') : 'auto';
+    overlay.style.aspectRatio = isSeal ? '1 / 1' : 'auto';
+
+    const leftPx = Math.max(0, Math.min(event.clientX - rect.left - w / 2, baseWidth - w));
+    const currentH = overlay.getBoundingClientRect().height || (isSeal ? w : 50);
+    const topPx = Math.max(0, Math.min(event.clientY - rect.top - currentH / 2, baseHeight - currentH));
+
+    overlay.style.left = leftPx + 'px';
+    overlay.style.top = topPx + 'px';
+    overlay.style.display = 'block';
+    signOverlayPlaced = true;
+}
 
         function startSignatureDrag(event) {
             if (!signOverlayPlaced) return;
@@ -1247,13 +1262,16 @@ async function saveSignedDriveDocument() {
         const scaleX = pageSize.width / Math.max(canvasRect.width, 1);
         const scaleY = pageSize.height / Math.max(canvasRect.height, 1);
 
-        const imgWidth = relWidthPx * scaleX;
-        const imgHeight = relHeightPx * scaleY;
-        const x = relLeftPx * scaleX;
-        const y = pageSize.height - (relTopPx + relHeightPx) * scaleY;
-
         const png = await signPdfDoc.embedPng(currentUser.signature);
-        pdfPage.drawImage(png, { x, y, width: imgWidth, height: imgHeight });
+const imgWidth = relWidthPx * scaleX;
+const imgHeight = imgWidth * (png.height / png.width);
+
+const x = relLeftPx * scaleX;
+const centerTopPx = relTopPx + relHeightPx / 2;
+const centerPdfY = pageSize.height - centerTopPx * scaleY;
+const y = centerPdfY - imgHeight / 2;
+
+pdfPage.drawImage(png, { x, y, width: imgWidth, height: imgHeight });
 
         const signedAt = new Date();
         const cleanSigner = removeAccents(currentUser.name || 'Nguoi ky');
@@ -1264,7 +1282,7 @@ async function saveSignedDriveDocument() {
             'Ho va ten: ' + cleanSigner,
             'Ma nhan su: ' + (currentUser.id || ''),
             'To chuyen mon: ' + cleanDept,
-            'Thoi gian chen anh: ' + signedTime,
+            'Thoi gian ky: ' + signedTime,
             'Luu y: Day la anh chu ky hien thi, khong phai chu ky so PAdES.'
         ];
         const jsEscape = value => String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, ' ');
