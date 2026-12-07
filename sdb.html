@@ -994,6 +994,9 @@ if (pageType === 'baocao') {
                             <button onclick="inSoDauBaiTheoTuan()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5">
                         🖨️ In Sổ Đầu Bài Theo Tuần (Khổ Ngang)
                     </button>
+                    <button type="button" onclick="moThongKeSoDauBai()" style="padding: 6px 14px; background: #1e3a8a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                        📊 Thống kê
+                    </button>
                 </div>
             </div>
 
@@ -4752,7 +4755,7 @@ function inSoDauBaiTheoTuan() {
     // Ngày bắt đầu mặc định cho tuần 1 (07/09/2026)
     let defaultFirstWeekStart = new Date('2026-09-07');
 
-    // Hàm tính ngày dạy tương ứng
+    // Hàm tính ngày dạy tương ứng (giữ nguyên)
     function tinhNgayHoc(tuanStr, thuStr) {
         let tuanNum = parseInt(String(tuanStr).replace(/\D/g, '')) || 1;
         let baseDate = tuanDateMap[String(tuanStr)] || tuanDateMap[tuanNum];
@@ -4781,6 +4784,86 @@ function inSoDauBaiTheoTuan() {
         return `${dd}/${mm}/${yyyy}`;
     }
 
+    // Hàm tính số tiết của 1 dòng: mỗi dòng mặc định là 1 tiết (nếu ghi nhiều tiết như "1, 2" hoặc "1-2" thì tính tương ứng)
+    function laySoTiet(tietVal) {
+        if (typeof tietVal === 'number') return isNaN(tietVal) || tietVal <= 0 ? 1 : 1;
+        let str = String(tietVal || '').trim();
+        if (!str) return 1;
+
+        let rangeMatch = str.match(/(\d+)\s*[-–]\s*(\d+)/);
+        if (rangeMatch) {
+            let start = parseInt(rangeMatch[1], 10);
+            let end = parseInt(rangeMatch[2], 10);
+            if (end >= start) return end - start + 1;
+        }
+
+        let parts = str.split(/[,;]+/).map(p => p.trim()).filter(Boolean);
+        if (parts.length > 1) return parts.length;
+
+        return 1;
+    }
+
+    // Helper lấy tiết dạy đầu tiên để sắp xếp tăng dần (ví dụ "Tiết 2" -> 2, "3, 4" -> 3)
+    function layTietDauTien(tietVal) {
+        if (typeof tietVal === 'number') return isNaN(tietVal) ? Number.MAX_SAFE_INTEGER : tietVal;
+        let match = String(tietVal || '').match(/\d+/);
+        return match ? parseInt(match[0], 10) : Number.MAX_SAFE_INTEGER;
+    }
+
+    // Helper lấy tên giáo viên chuẩn hóa
+    function layTenGVChuan(row) {
+        let rawGV = row.giao_vien || row.giaoVien || '';
+        let tenGV = typeof layTenNhanSu === 'function' ? layTenNhanSu(rawGV) : rawGV;
+        return String(tenGV || 'Chưa rõ GV').trim();
+    }
+
+    // Helper quy đổi thứ thành số thứ tự trong tuần (Thứ 2 = 1 ... Chủ nhật = 7)
+    function layThuTuThu(thuVal) {
+        let s = String(thuVal || '').toLowerCase().trim();
+        if (!s) return 99;
+        if (s.includes('chủ nhật') || s.includes('cn')) return 7;
+        let match = s.match(/\d+/);
+        if (match) {
+            let num = parseInt(match[0], 10);
+            if (num >= 2 && num <= 7) return num - 1;
+        }
+        if (s.includes('hai')) return 1;
+        if (s.includes('ba')) return 2;
+        if (s.includes('tư') || s.includes('tu')) return 3;
+        if (s.includes('năm') || s.includes('nam')) return 4;
+        if (s.includes('sáu') || s.includes('sau')) return 5;
+        if (s.includes('bảy') || s.includes('bay')) return 6;
+        return 98;
+    }
+
+    // Helper escape HTML an toàn cho dòng phụ trang bìa
+    function escText(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // Tổng hợp danh sách lớp & môn cho dòng phụ trang bìa
+    let lopSet = new Set();
+    let monSet = new Set();
+    currentFilteredData.forEach(item => {
+        let lopStr = String(item.lop || '').trim();
+        if (lopStr) lopSet.add(lopStr);
+
+        let monGoc = String(item.mon_hoc || item.monHoc || '').trim();
+        let phanMon = String(item.phan_mon || item.phanMon || '').trim();
+        let monFull = monGoc ? (phanMon ? `${monGoc} (${phanMon})` : monGoc) : '';
+        if (monFull) monSet.add(monFull);
+    });
+
+    let lopSummary = Array.from(lopSet).join(', ');
+    let monSummary = Array.from(monSet).join(', ');
+    let coverSubText = (lopSummary || monSummary)
+        ? `${lopSummary ? 'Lớp: ' + lopSummary : ''}${(lopSummary && monSummary) ? ' — ' : ''}${monSummary ? 'Môn: ' + monSummary : ''}`
+        : 'Lớp: Ôn thi tốt nghiệp THPT khối 12';
+
     // 2. Gom nhóm dữ liệu theo Tuần
     let groupedByTuan = {};
     currentFilteredData.forEach(item => {
@@ -4798,27 +4881,56 @@ function inSoDauBaiTheoTuan() {
             <title>Sổ Ghi Đầu Bài - In Theo Tuần</title>
             <style>
                 @page { size: A4 landscape; margin: 15mm; }
-                body { font-family: 'Times New Roman', Times, serif; font-size: 13px; color: #000; margin: 0; padding: 0; }
+                body { font-family: 'Times New Roman', Times, serif; font-size: 13px; color: #1e293b; margin: 0; padding: 0; background: #fff; }
                 
-                /* Trang Bìa */
+                /* Trang Bìa theo mẫu mới */
                 .cover-page {
-                    page-break-after: always;
-                    break-after: page;
-                    width: 100%;
-                    height: 90vh;
+                    height: 175mm;
+                    padding: 15mm;
                     display: flex;
                     flex-direction: column;
                     justify-content: space-between;
-                    align-items: center;
                     text-align: center;
                     box-sizing: border-box;
-                    padding: 40px 0;
+                    page-break-after: always;
+                    break-after: page;
                 }
-                .cover-top { font-size: 16px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
-                .cover-center { margin: auto 0; }
-                .cover-title { font-size: 26px; font-weight: bold; text-transform: uppercase; margin-bottom: 25px; letter-spacing: 1px; }
-                .cover-class { font-size: 18px; font-weight: bold; }
-                .cover-bottom { font-size: 15px; font-weight: bold; }
+                .cover-header {
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 13px;
+                    font-weight: bold;
+                    text-transform: uppercase;
+                    line-height: 1.45;
+                }
+                .cover-center {
+                    margin: auto 0;
+                }
+                .cover-dept {
+                    font-weight: bold;
+                    font-size: 16px;
+                    text-transform: uppercase;
+                }
+                .cover-title {
+                    font-size: 24px;
+                    font-weight: bold;
+                    color: #1e3a8a;
+                    text-transform: uppercase;
+                    margin: 20px 0;
+                    letter-spacing: 0.8px;
+                    -webkit-print-color-adjust: exact;
+                    print-color-adjust: exact;
+                }
+                .cover-sub {
+                    font-weight: bold;
+                    font-size: 13px;
+                    line-height: 1.5;
+                }
+                .cover-bottom {
+                    font-weight: bold;
+                    font-size: 14px;
+                    text-transform: uppercase;
+                }
 
                 /* Trang nội dung tuần */
                 .print-tuan-page { 
@@ -4827,6 +4939,7 @@ function inSoDauBaiTheoTuan() {
                     width: 100%; 
                     box-sizing: border-box; 
                     margin-bottom: 20px; 
+                    color: #000;
                 }
                 
                 h3 { text-align: center; text-transform: uppercase; font-size: 15px; margin-bottom: 8px; margin-top: 0; }
@@ -4834,53 +4947,95 @@ function inSoDauBaiTheoTuan() {
                 th, td { border: 1px solid #000; padding: 5px 6px; text-align: center; vertical-align: middle; }
                 th { background-color: #f2f2f2; font-weight: bold; }
                 .text-left { text-align: left; }
-                
-                /* 🎯 Phần chữ ký đã căn chỉnh lề trong (padding: 0 80px) giúp cả 2 bên cân xứng tuyệt đối */
-                .footer-sign { 
-                    margin-top: 25px; 
-                    width: 100%; 
-                    display: flex; 
-                    justify-content: space-between; 
-                    font-weight: bold; 
-                    padding: 0 80px; 
+
+                /* Thống kê & Nhận xét BGH dưới bảng */
+                .summary-bgh-box {
+                    margin-top: 10px;
+                    font-size: 13px;
+                    line-height: 1.5;
                     page-break-inside: avoid;
                 }
-                .sign-box { 
-                    text-align: center; 
-                    width: 220px; 
+                .summary-line {
+                    margin-bottom: 6px;
                 }
-                .sub-sign { 
-                    font-weight: normal; 
-                    font-style: italic; 
-                    font-size: 11px; 
-                    display: block; 
-                    margin-bottom: 50px; 
+                .stats-detail-list {
+                    margin: 4px 0 8px 20px;
+                    padding: 0;
                 }
-                .sign-name { 
-                    font-weight: bold; 
-                    font-size: 13px; 
+                .stats-detail-list li {
+                    margin-bottom: 2px;
+                }
+                .bgh-comment-line {
+                    border-bottom: 1px dotted #000;
+                    height: 20px;
+                    margin-top: 4px;
                 }
             </style>
         </head>
         <body>
     `;
 
-    // 3. Dựng trang Bìa đầu tiên
+    // 3. Dựng trang Bìa đầu tiên theo mẫu mới
     htmlContent += `
         <div class="cover-page">
-            <div class="cover-top">BỘ GIÁO DỤC VÀ ĐÀO TẠO</div>
-            <div class="cover-center">
-                <div class="cover-title">SỔ GHI ĐẦU BÀI</div>
-                <div class="cover-class">Lớp: Bồi dưỡng HSG Tin học 12</div>
+            <div class="cover-header">
+                <div>
+                    SỞ GIÁO DỤC VÀ ĐÀO TẠO<br>
+                    TRƯỜNG THPT NGUYỄN DUY TRINH
+                </div>
+                <div>
+                    CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>
+                    Độc lập - Tự do - Hạnh phúc
+                </div>
             </div>
-            <div class="cover-bottom">Năm học: 2026-2027</div>
+
+            <div class="cover-center">
+                <div class="cover-dept">HỘI ĐỒNG CHUYÊN MÔN</div>
+                <div class="cover-title">SỔ GHI ĐẦU BÀI</div>
+                <div class="cover-sub">${escText(coverSubText)}</div>
+            </div>
+
+            <div class="cover-bottom">NĂM HỌC: 2026 - 2027</div>
         </div>
     `;
 
     // 4. Duyệt qua từng tuần để dựng các trang nội dung
-    Object.keys(groupedByTuan).sort((a,b) => a - b).forEach(tuan => {
-        let items = groupedByTuan[tuan];
-        let gvDaiDienTuan = items.length > 0 ? (typeof layTenNhanSu === 'function' ? layTenNhanSu(items[0].giao_vien || items[0].giaoVien) : (items[0].giao_vien || '')) : '';
+    Object.keys(groupedByTuan).sort((a, b) => a - b).forEach(tuan => {
+        // Sắp xếp ưu tiên: 1. Giáo viên -> 2. Thứ -> 3. Tiết dạy -> 4. Lớp
+        let items = [...groupedByTuan[tuan]].sort((a, b) => {
+            // 1. Giáo viên
+            let gvA = layTenGVChuan(a);
+            let gvB = layTenGVChuan(b);
+            let cmpGV = gvA.localeCompare(gvB, 'vi', { sensitivity: 'base' });
+            if (cmpGV !== 0) return cmpGV;
+
+            // 2. Thứ
+            let thuOrderA = layThuTuThu(a.thu);
+            let thuOrderB = layThuTuThu(b.thu);
+            if (thuOrderA !== thuOrderB) return thuOrderA - thuOrderB;
+            let cmpThuText = String(a.thu || '').localeCompare(String(b.thu || ''), 'vi', { sensitivity: 'base' });
+            if (cmpThuText !== 0) return cmpThuText;
+
+            // 3. Tiết dạy
+            let tietA = layTietDauTien(a.tiet);
+            let tietB = layTietDauTien(b.tiet);
+            if (tietA !== tietB) return tietA - tietB;
+
+            // 4. Lớp
+            let lopA = String(a.lop || '').trim();
+            let lopB = String(b.lop || '').trim();
+            let cmpLop = lopA.localeCompare(lopB, 'vi', { sensitivity: 'base' });
+            if (cmpLop !== 0) return cmpLop;
+
+            return String(a.tiet || '').localeCompare(String(b.tiet || ''), 'vi');
+        });
+
+        let tongTietCacLop = 0;
+        let tongBuoiCongDon = 0;
+        let nhanXetBGH = '';
+
+        // Gom thống kê theo từng Giáo viên + từng Lớp + từng Buổi/Ngày
+        let statsMap = new Map();
 
         htmlContent += `
             <div class="print-tuan-page">
@@ -4897,6 +5052,7 @@ function inSoDauBaiTheoTuan() {
                             <th>Địa điểm thực hiện</th>
                             <th>Nhận xét của giáo viên</th>
                             <th>Điểm</th>
+                            <th>Họ và tên</th>
                             <th>Ký tên</th>
                         </tr>
                     </thead>
@@ -4904,9 +5060,31 @@ function inSoDauBaiTheoTuan() {
         `;
 
         items.forEach(row => {
-            let tenGV = typeof layTenNhanSu === 'function' ? layTenNhanSu(row.giao_vien || row.giaoVien) : (row.giao_vien || '');
+            let tenGV = layTenGVChuan(row);
+            let lopText = String(row.lop || 'Chưa rõ lớp').trim();
             let thuText = row.thu || '';
             let ngayHocFormatted = tinhNgayHoc(tuan, thuText);
+            let soTietDong = laySoTiet(row.tiet);
+            let buoiKey = `${ngayHocFormatted}|${row.buoi || ''}|${thuText}`;
+
+            tongTietCacLop += soTietDong;
+
+            if (!nhanXetBGH && (row.nhan_xet_bgh || row.nhanXetBGH || row.bgh_nhan_xet)) {
+                nhanXetBGH = row.nhan_xet_bgh || row.nhanXetBGH || row.bgh_nhan_xet;
+            }
+
+            let statKey = `${tenGV}|||${lopText}`;
+            if (!statsMap.has(statKey)) {
+                statsMap.set(statKey, {
+                    giaoVien: tenGV,
+                    lop: lopText,
+                    soTiet: 0,
+                    buoiSet: new Set()
+                });
+            }
+            let st = statsMap.get(statKey);
+            st.soTiet += soTietDong;
+            st.buoiSet.add(buoiKey);
 
             htmlContent += `
                 <tr>
@@ -4920,19 +5098,52 @@ function inSoDauBaiTheoTuan() {
                     <td>${row.nhan_xet || 'Tốt'}</td>
                     <td>${row.diem || '10'}</td>
                     <td>${tenGV}</td>
+                    <td>   </td>
                 </tr>
             `;
         });
 
+        let statsList = Array.from(statsMap.values());
+        statsList.forEach(st => {
+            tongBuoiCongDon += st.buoiSet.size;
+        });
+
+        let chiTietStatsHtml = statsList.length > 0
+            ? `<ul class="stats-detail-list">` +
+              statsList.map(st =>
+                  `<li>Giáo viên: <strong>${st.giaoVien}</strong> — Lớp: <strong>${st.lop}</strong> — Số buổi dạy: <strong>${st.buoiSet.size}</strong> buổi — Số tiết dạy: <strong>${st.soTiet}</strong> tiết</li>`
+              ).join('') +
+              `</ul>`
+            : '';
+
+        let bghHtml = nhanXetBGH
+            ? `<span>${nhanXetBGH}</span>`
+            : `<div class="bgh-comment-line"></div><div class="bgh-comment-line"></div>`;
+
         htmlContent += `
                     </tbody>
                 </table>
-                <table style="width: 100%; margin-top: 30px; border: none !important; page-break-inside: avoid;">
+
+                <div class="summary-bgh-box">
+                    <div class="summary-line">
+                        <strong>Thống kê tuần ${tuan}:</strong>
+                        Tổng số tiết các lớp dạy: <strong>${tongTietCacLop}</strong> tiết
+                        &nbsp;|&nbsp;
+                        Tổng số buổi dạy (theo GV &amp; lớp): <strong>${tongBuoiCongDon}</strong> buổi
+                    </div>
+                    ${chiTietStatsHtml}
+                    <div>
+                        <strong>Nhận xét của Ban Giám hiệu:</strong>
+                        ${bghHtml}
+                    </div>
+                </div>
+
+                <table style="width: 100%; margin-top: 25px; border: none !important; page-break-inside: avoid;">
                     <tr style="border: none !important;">
                         <td style="width: 50%; text-align: center; border: none !important; vertical-align: top; font-weight: bold;">
-                            GIÁO VIÊN BỒI DƯỠNG<br>
-                            <span style="font-weight: normal; font-style: italic; font-size: 11px; display: block; margin-bottom: 50px;">(Ký, ghi rõ họ tên)</span>
-                            <div style="font-weight: bold; font-size: 13px;">${gvDaiDienTuan}</div>
+                           
+                            <span style="font-weight: normal; font-style: italic; font-size: 11px; display: block; margin-bottom: 50px;"></span>
+                            <div style="font-weight: bold; font-size: 13px;"></div>
                         </td>
                         <td style="width: 50%; text-align: center; border: none !important; vertical-align: top; font-weight: bold;">
                             BAN GIÁM HIỆU<br>
@@ -6551,6 +6762,824 @@ try {
         });
     }
 })();
+//Các hàm thống kê báo cáo giáo viên đã thực hiện và còn thiếu
+function escTK(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function chuanHoaKhoaSoSanhTK(str) {
+    return String(str || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ');
+}
+
+function chuanHoaTenLopGocTK(lopStr) {
+    const s = String(lopStr || '').trim();
+    if (!s) return 'Chưa rõ lớp';
+    const part = s.split(/\s*[-–—|]\s*/)[0].trim();
+    return part || s;
+}
+
+function chuanHoaSoTKBTK(row) {
+    if (!row || typeof row !== 'object') return '';
+    const raw =
+        row.so_tkb ??
+        row.soTKB ??
+        row.tkb_so ??
+        row.ma_tkb ??
+        row.maTKB ??
+        row.so_tkb_ap_dung ??
+        '';
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const numMatch = s.match(/\d+/);
+    return numMatch ? String(parseInt(numMatch[0], 10)) : s;
+}
+
+function chuanHoaThuTK(thuVal) {
+    const s = String(thuVal || '').trim();
+    if (!s) return '';
+    const lower = s.toLowerCase();
+    if (lower.includes('chủ nhật') || lower.includes('chu nhat') || lower === 'cn') {
+        return 'Chủ nhật';
+    }
+    const match = lower.match(/\d+/);
+    if (match) {
+        const num = parseInt(match[0], 10);
+        if (num >= 2 && num <= 7) return `Thứ ${num}`;
+    }
+    return s;
+}
+
+function dinhDangTenTuanTK(tuanKey) {
+    const s = String(tuanKey || '').trim();
+    if (!s || s.toLowerCase() === 'chung') return 'Chưa rõ tuần';
+    return /^tuần/i.test(s) ? s : `Tuần ${s}`;
+}
+
+function soSanhTuanTK(a, b) {
+    const na = parseInt(String(a || '').replace(/\D/g, ''), 10);
+    const nb = parseInt(String(b || '').replace(/\D/g, ''), 10);
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    return String(a || '').localeCompare(String(b || ''), 'vi', { sensitivity: 'base' });
+}
+
+function layMangDuLieuTheoTenTK(names) {
+    for (const name of names) {
+        try {
+            const val = new Function(`return typeof ${name} !== 'undefined' ? ${name} : undefined;`)();
+            if (Array.isArray(val) && val.length > 0) return val;
+        } catch (e) {}
+        if (window && Array.isArray(window[name]) && window[name].length > 0) {
+            return window[name];
+        }
+    }
+    return [];
+}
+
+function layDuLieuHienTaiDeThongKe() {
+    if (typeof layDuLieuDangHienThi === 'function') {
+        try {
+            const res = layDuLieuDangHienThi();
+            if (Array.isArray(res) && res.length > 0) return res;
+        } catch (e) {}
+    }
+    return layMangDuLieuTheoTenTK([
+        'currentFilteredData',
+        'filteredData',
+        'dsSoDauBaiHienTai',
+        'soDauBaiData',
+        'dsSoDauBai',
+        'duLieuHienTai'
+    ]);
+}
+
+function layDuLieuTKBApDungTheoTuan() {
+    return layMangDuLieuTheoTenTK([
+        'thoi_khoa_bieu',
+        'tkbApDungTheoTuan',
+        'tkbTuanApDung',
+        'tkbDaXep',
+        'tkbData',
+        'cachedTKB',
+        'dsTKB'
+    ]);
+}
+
+function layDuLieuKeHoachTuanTK() {
+    return layMangDuLieuTheoTenTK([
+        'ke_hoach_tuan',
+        'keHoachTuan',
+        'dsKeHoachTuan',
+        'cachedKeHoachTuan'
+    ]);
+}
+
+function layDuLieuUsersTK() {
+    return layMangDuLieuTheoTenTK([
+        'users',
+        'dsUsers',
+        'giao_vien',
+        'dsGiaoVien',
+        'cachedUsers'
+    ]);
+}
+
+function layTenGVTK(row) {
+    if (!row || typeof row !== 'object') return 'Chưa rõ GV';
+    const raw =
+        row.ten_tkb ??
+        row.tenTKB ??
+        row.ho_ten ??
+        row.hoTen ??
+        row.giao_vien ??
+        row.ten_giao_vien ??
+        row.gv ??
+        row.ma_giao_vien ??
+        '';
+    const s = String(raw || '').trim();
+    return s || 'Chưa rõ GV';
+}
+
+function chuanHoaMonTK(row) {
+    if (!row || typeof row !== 'object') return 'Chưa rõ môn';
+    const raw = row.mon_hoc ?? row.mon ?? row.ten_mon ?? row.subject ?? '';
+    const s = String(raw || '').trim();
+    return s || 'Chưa rõ môn';
+}
+
+function layLopDayTK(row) {
+    if (!row || typeof row !== 'object') return 'Chưa rõ lớp';
+    const raw = row.lop ?? row.ten_lop ?? row.lop_hoc ?? row.class_name ?? '';
+    const s = String(raw || '').trim();
+    return s || 'Chưa rõ lớp';
+}
+
+function demSoTietBanGhiTK(row) {
+    if (!row || typeof row !== 'object') return 1;
+    const direct = row.so_tiet ?? row.soTiet ?? row.so_tiet_day;
+    if (direct !== undefined && direct !== null && String(direct).trim() !== '') {
+        const n = parseFloat(String(direct).replace(',', '.'));
+        if (!isNaN(n) && n >= 0) return n;
+    }
+
+    const tietRaw = String(row.tiet ?? row.tiet_hoc ?? row.cac_tiet ?? '').trim();
+    if (!tietRaw) return 1;
+
+    // Hỗ trợ dạng "1-2", "1,2", "1; 2"
+    const rangeMatch = tietRaw.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+    if (rangeMatch) {
+        const start = parseInt(rangeMatch[1], 10);
+        const end = parseInt(rangeMatch[2], 10);
+        if (!isNaN(start) && !isNaN(end) && end >= start) {
+            return end - start + 1;
+        }
+    }
+
+    const parts = tietRaw.split(/[,;]+/).map(p => p.trim()).filter(Boolean);
+    if (parts.length > 1) {
+        let total = 0;
+        for (const p of parts) {
+            const m = p.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+            if (m) {
+                total += Math.max(1, parseInt(m[2], 10) - parseInt(m[1], 10) + 1);
+            } else {
+                total += 1;
+            }
+        }
+        return total;
+    }
+
+    return 1;
+}
+
+function kiemTraDaKyTK(row) {
+    if (!row || typeof row !== 'object') return false;
+    if (row.da_ky === true || row.daKy === true || row.signed === true) return true;
+    if (row.da_ky === false || row.daKy === false || row.signed === false) return false;
+
+    const val = String(
+        row.trang_thai_ky ??
+        row.da_ky ??
+        row.chu_ky ??
+        row.nguoi_ky ??
+        row.ngay_ky ??
+        row.trang_thai ??
+        ''
+    ).trim().toLowerCase();
+
+    if (!val) return false;
+    if (val.includes('chưa ký') || val.includes('chua ky') || val === '0' || val === 'false') {
+        return false;
+    }
+    if (val.includes('đã ký') || val.includes('da ky') || val.includes('đã duyệt') || val === '1' || val === 'true') {
+        return true;
+    }
+    return false;
+}
+
+function laySoTietKeHoachDongTK(row) {
+    if (!row || typeof row !== 'object') return 0;
+    const raw = row.so_tiet_ke_hoach ?? row.tiet_ke_hoach ?? row.soTietKH ?? null;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return 0;
+    const n = parseFloat(String(raw).replace(',', '.'));
+    return !isNaN(n) && n > 0 ? n : 0;
+}
+
+function laySoTietTKBDongTK(row) {
+    if (!row || typeof row !== 'object') return null;
+    const raw = row.so_tiet_tkb ?? row.tiet_tkb ?? row.soTietTKB ?? null;
+    if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+    const n = parseFloat(String(raw).replace(',', '.'));
+    return !isNaN(n) && n >= 0 ? n : null;
+}
+
+function kiemTraThieuNoiDungTK(row) {
+    if (!row || typeof row !== 'object') return false;
+    const raw =
+        row.noi_dung ??
+        row.ten_bai ??
+        row.noi_dung_bai_day ??
+        row.ten_bai_hoc ??
+        row.bai_day ??
+        row.noiDung ??
+        '';
+    const cleaned = String(raw).trim().toLowerCase();
+    if (!cleaned) return true;
+    const emptyTokens = [
+        '-', '--', '---', '.', '..', '...',
+        'chưa có', 'chua co', 'chưa nhập', 'chua nhap', 'trống', 'trong'
+    ];
+    return emptyTokens.includes(cleaned);
+}
+
+function moThongKeSoDauBai() {
+    const danhSachNguon = layDuLieuHienTaiDeThongKe();
+    if (!Array.isArray(danhSachNguon) || danhSachNguon.length === 0) {
+        alert("Không có dữ liệu để thống kê!");
+        return;
+    }
+
+    const dsTKB = layDuLieuTKBApDungTheoTuan();
+    const dsKHTuan = layDuLieuKeHoachTuanTK();
+    const dsUsers = layDuLieuUsersTK();
+
+    const coBangTKB = dsTKB.length > 0;
+    const coBangKHTuan = dsKHTuan.length > 0;
+
+    // 1. Ánh xạ ma_giao_vien <-> tên GV / ten_tkb qua bảng users
+    const maToTenMap = new Map();
+    const tenToMaMap = new Map();
+
+    dsUsers.forEach(u => {
+        const maGV = String(u.ma_giao_vien ?? u.maGV ?? u.ma_gv ?? u.id ?? '').trim();
+        const tenGV = String(
+            u.ten_tkb ?? u.tenTKB ?? u.ho_ten ?? u.hoTen ?? u.ten_giao_vien ?? u.ten ?? ''
+        ).trim();
+        if (maGV && tenGV) {
+            maToTenMap.set(maGV, tenGV);
+            const kTen = chuanHoaKhoaSoSanhTK(tenGV);
+            if (!tenToMaMap.has(kTen)) tenToMaMap.set(kTen, new Set());
+            tenToMaMap.get(kTen).add(maGV);
+        }
+    });
+
+    const giaiQuyetTenGVTuRow = (row) => {
+        const maGV = String(row.ma_giao_vien ?? row.maGV ?? row.ma_gv ?? '').trim();
+        const tenTrucTiep = String(
+            row.ten_tkb ?? row.tenTKB ?? row.ho_ten ?? row.hoTen ?? row.giao_vien ?? row.ten_giao_vien ?? ''
+        ).trim();
+
+        if (maGV && maToTenMap.has(maGV)) return maToTenMap.get(maGV);
+        if (tenTrucTiep) return tenTrucTiep;
+        if (maGV) return maGV;
+        return layTenGVTK(row);
+    };
+
+    const layDanhSachMaGVChoTen = (tenGV) => {
+        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
+        return tenToMaMap.has(kTen) ? Array.from(tenToMaMap.get(kTen)) : [];
+    };
+
+    // 2. Gom dữ liệu thoi_khoa_bieu theo so_tkb (không có cột tuan)
+    // tkbTheoSoMap: soTKB -> { byTenLop: Map(`${kTenTKB}||${kLopGoc}` -> { soTiet, thuSet }) }
+    const tkbTheoSoMap = new Map();
+
+    dsTKB.forEach(tRow => {
+        const soTKB = chuanHoaSoTKBTK(tRow);
+        if (!soTKB) return;
+
+        const tenTKB = String(
+            tRow.ten_tkb ?? tRow.tenTKB ?? tRow.ho_ten ?? tRow.giao_vien ?? tRow.ten_giao_vien ?? ''
+        ).trim();
+        const lopGoc = chuanHoaKhoaSoSanhTK(chuanHoaTenLopGocTK(layLopDayTK(tRow)));
+        const soTiet = demSoTietBanGhiTK(tRow);
+        const thuChuan = chuanHoaThuTK(tRow.thu || tRow.ngay_thu || tRow.thu_hoc || '');
+
+        if (!tkbTheoSoMap.has(soTKB)) {
+            tkbTheoSoMap.set(soTKB, { byTenLop: new Map() });
+        }
+        const soObj = tkbTheoSoMap.get(soTKB);
+        const kTL = `${chuanHoaKhoaSoSanhTK(tenTKB)}||${lopGoc}`;
+
+        if (!soObj.byTenLop.has(kTL)) {
+            soObj.byTenLop.set(kTL, { soTiet: 0, thuSet: new Set() });
+        }
+        const tlObj = soObj.byTenLop.get(kTL);
+        tlObj.soTiet += soTiet;
+        if (thuChuan) tlObj.thuSet.add(thuChuan);
+    });
+
+    // 3. Gom ke_hoach_tuan theo tuan + GV/mã GV + lớp để biết tuần đó đang áp dụng so_tkb nào
+    const khTuanSoMap = new Map();
+
+    dsKHTuan.forEach(khRow => {
+        const tKey = String(khRow.tuan ?? khRow.tuan_hoc ?? '').trim();
+        const soTKB = chuanHoaSoTKBTK(khRow);
+        if (!tKey || !soTKB) return;
+
+        const maGV = String(khRow.ma_giao_vien ?? khRow.maGV ?? khRow.ma_gv ?? '').trim();
+        const tenGV = giaiQuyetTenGVTuRow(khRow);
+        const lopGoc = chuanHoaKhoaSoSanhTK(chuanHoaTenLopGocTK(layLopDayTK(khRow)));
+
+        const keys = new Set();
+        if (maGV) keys.add(`ma:${maGV}`);
+        if (tenGV) keys.add(`ten:${chuanHoaKhoaSoSanhTK(tenGV)}`);
+
+        keys.forEach(kGV => {
+            const fullKey = `${tKey}||${kGV}||${lopGoc}`;
+            if (!khTuanSoMap.has(fullKey)) khTuanSoMap.set(fullKey, new Set());
+            khTuanSoMap.get(fullKey).add(soTKB);
+
+            const fullKeyAllLop = `${tKey}||${kGV}||*`;
+            if (!khTuanSoMap.has(fullKeyAllLop)) khTuanSoMap.set(fullKeyAllLop, new Set());
+            khTuanSoMap.get(fullKeyAllLop).add(soTKB);
+        });
+    });
+
+    const laySoTKBKeHoachCuaTuan = (tKey, tenGV, tenLop) => {
+        const lopGoc = chuanHoaKhoaSoSanhTK(chuanHoaTenLopGocTK(tenLop));
+        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
+        const dsMa = layDanhSachMaGVChoTen(tenGV);
+
+        const candidateKeys = [
+            `${tKey}||ten:${kTen}||${lopGoc}`,
+            `${tKey}||ten:${kTen}||*`,
+            ...dsMa.map(m => `${tKey}||ma:${m}||${lopGoc}`),
+            ...dsMa.map(m => `${tKey}||ma:${m}||*`)
+        ];
+
+        const ketQua = new Set();
+        for (const ck of candidateKeys) {
+            if (khTuanSoMap.has(ck)) {
+                khTuanSoMap.get(ck).forEach(s => ketQua.add(s));
+                if (ketQua.size > 0) break;
+            }
+        }
+        return Array.from(ketQua);
+    };
+
+    const layChiTietTKBTheoSoVaLop = (soTKB, tenGV, tenLop) => {
+        const soObj = tkbTheoSoMap.get(soTKB);
+        if (!soObj) return null;
+
+        const lopGoc = chuanHoaKhoaSoSanhTK(chuanHoaTenLopGocTK(tenLop));
+        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
+        const directKey = `${kTen}||${lopGoc}`;
+        if (soObj.byTenLop.has(directKey)) {
+            return soObj.byTenLop.get(directKey);
+        }
+
+        for (const [key, val] of soObj.byTenLop.entries()) {
+            const [kt, kl] = key.split('||');
+            if (kl === lopGoc && (kt.includes(kTen) || kTen.includes(kt))) {
+                return val;
+            }
+        }
+        return null;
+    };
+
+    // 4. Gom dữ liệu sổ đầu bài theo Giáo viên -> Lớp -> Tuần
+    const gvMap = new Map();
+
+    const damBaoGV = (tenGV) => {
+        if (!gvMap.has(tenGV)) {
+            gvMap.set(tenGV, {
+                giaoVien: tenGV,
+                monSet: new Set(),
+                lopMap: new Map(),
+                tongTKB: 0,
+                tongKeHoachChuaKy: 0,
+                tongDaKy: 0,
+                tongThieuNoiDung: 0,
+                canSua: false
+            });
+        }
+        return gvMap.get(tenGV);
+    };
+
+    const damBaoLop = (gvObj, tenLop) => {
+        if (!gvObj.lopMap.has(tenLop)) {
+            gvObj.lopMap.set(tenLop, {
+                lop: tenLop,
+                daDay: 0,
+                tkb: 0,
+                tkbExplicit: 0,
+                keHoach: 0,
+                daKy: 0,
+                thieuNoiDungTiet: 0,
+                tuanMap: new Map(),
+                tuanChuaKyMap: new Map(),
+                tuanThieuNoiDungMap: new Map(),
+                tuanSaiTKBSet: new Set(),
+                canhBaoList: [],
+                thongTinList: []
+            });
+        }
+        return gvObj.lopMap.get(tenLop);
+    };
+
+    const damBaoTuan = (lopObj, tuanVal) => {
+        const tKey = String(tuanVal || 'Chung').trim();
+        if (!lopObj.tuanMap.has(tKey)) {
+            lopObj.tuanMap.set(tKey, {
+                tuan: tKey,
+                tkbDaLen: 0,
+                khTiet: 0,
+                khLopSet: new Set(),
+                khThuSet: new Set(),
+                dayThuSet: new Set(),
+                dayLopSet: new Set(),
+                daySoTKBSet: new Set(),
+                flagLech: false
+            });
+        }
+        return lopObj.tuanMap.get(tKey);
+    };
+
+    const congTietChuaKyTheoTuan = (lopObj, tuanVal, soTiet) => {
+        if (!soTiet || soTiet <= 0) return;
+        const tKey = String(tuanVal || 'Chung').trim();
+        lopObj.tuanChuaKyMap.set(tKey, (lopObj.tuanChuaKyMap.get(tKey) || 0) + soTiet);
+    };
+
+    const ghiNhanThieuNoiDung = (gvObj, lopObj, tuanVal, thuChuan, tietVal, soTiet) => {
+        const tKey = String(tuanVal || 'Chung').trim();
+        const tietClean = String(tietVal || '').trim();
+        const viTri = [thuChuan, tietClean ? `tiết ${tietClean}` : ''].filter(Boolean).join(', ');
+
+        lopObj.thieuNoiDungTiet += soTiet;
+        gvObj.tongThieuNoiDung += soTiet;
+
+        if (!lopObj.tuanThieuNoiDungMap.has(tKey)) {
+            lopObj.tuanThieuNoiDungMap.set(tKey, {
+                soTiet: 0,
+                viTriSet: new Set()
+            });
+        }
+        const entry = lopObj.tuanThieuNoiDungMap.get(tKey);
+        entry.soTiet += soTiet;
+        if (viTri) entry.viTriSet.add(viTri);
+    };
+
+    danhSachNguon.forEach(row => {
+        const tenGV = giaiQuyetTenGVTuRow(row);
+        const monDay = chuanHoaMonTK(row);
+        const tenLop = layLopDayTK(row);
+        const soTiet = demSoTietBanGhiTK(row);
+        const daKy = kiemTraDaKyTK(row);
+        const soTietKH = laySoTietKeHoachDongTK(row);
+        const soTietTKBExplicit = laySoTietTKBDongTK(row);
+        const thuChuan = chuanHoaThuTK(row.thu || row.ngay_thu || row.thu_hoc || '');
+        const tuanVal = row.tuan || row.tuan_hoc || 'Chung';
+        const soTKBVal = chuanHoaSoTKBTK(row);
+
+        const gvObj = damBaoGV(tenGV);
+        gvObj.monSet.add(monDay);
+
+        const lopObj = damBaoLop(gvObj, tenLop);
+        lopObj.daDay += soTiet;
+
+        if (kiemTraThieuNoiDungTK(row)) {
+            ghiNhanThieuNoiDung(gvObj, lopObj, tuanVal, thuChuan, row.tiet, soTiet);
+        }
+
+        const ttObj = damBaoTuan(lopObj, tuanVal);
+        ttObj.dayLopSet.add(tenLop);
+        if (thuChuan) ttObj.dayThuSet.add(thuChuan);
+        if (soTKBVal) ttObj.daySoTKBSet.add(soTKBVal);
+        if (
+            row.lech_thu === true ||
+            row.lechThu === true ||
+            row.sai_tkb === true ||
+            row.saiTKB === true ||
+            String(row.ghi_chu || row.trang_thai || '').toLowerCase().includes('lệch thứ') ||
+            String(row.ghi_chu || row.trang_thai || '').toLowerCase().includes('sai tkb')
+        ) {
+            ttObj.flagLech = true;
+        }
+
+        const tkbDong = soTietTKBExplicit !== null ? soTietTKBExplicit : soTiet;
+        ttObj.tkbDaLen += tkbDong;
+        if (soTietTKBExplicit !== null) {
+            lopObj.tkbExplicit += soTietTKBExplicit;
+        }
+
+        if (daKy) {
+            lopObj.daKy += soTiet;
+            gvObj.tongDaKy += soTiet;
+        } else {
+            const khTinh = soTietKH > 0 ? soTietKH : soTiet;
+            lopObj.keHoach += khTinh;
+            gvObj.tongKeHoachChuaKy += khTinh;
+            ttObj.khTiet += khTinh;
+            ttObj.khLopSet.add(tenLop);
+            if (thuChuan) ttObj.khThuSet.add(thuChuan);
+            congTietChuaKyTheoTuan(lopObj, tuanVal, khTinh);
+        }
+
+        if (soTietKH > 0 && daKy) {
+            lopObj.keHoach += soTietKH;
+            gvObj.tongKeHoachChuaKy += soTietKH;
+            ttObj.khTiet += soTietKH;
+            ttObj.khLopSet.add(tenLop);
+            if (thuChuan) ttObj.khThuSet.add(thuChuan);
+            congTietChuaKyTheoTuan(lopObj, tuanVal, soTietKH);
+        }
+    });
+
+    // 5. Đối chiếu từng lớp theo từng tuần
+    gvMap.forEach(gvObj => {
+        let sumTKB = 0;
+
+        gvObj.lopMap.forEach(l => {
+            let lopTKBTong = 0;
+            const tuanSorted = Array.from(l.tuanMap.values()).sort((a, b) => soSanhTuanTK(a.tuan, b.tuan));
+
+            tuanSorted.forEach(tt => {
+                const tKey = String(tt.tuan || '').trim();
+                const tenTuanLabel = dinhDangTenTuanTK(tt.tuan);
+                const daySoTKBArr = Array.from(tt.daySoTKBSet);
+                const dayThuArr = Array.from(tt.dayThuSet);
+                const khThuArr = Array.from(tt.khThuSet);
+                const dayLopArr = Array.from(tt.dayLopSet);
+
+                const soTKBKHTuanArr = coBangKHTuan ? laySoTKBKeHoachCuaTuan(tKey, gvObj.giaoVien, l.lop) : [];
+                const soTKBHieuLucArr = soTKBKHTuanArr.length > 0 ? soTKBKHTuanArr : daySoTKBArr;
+
+                let tkbApDungVal = 0;
+                const tkbThuSet = new Set();
+                let coTietTrongTKBChoTuan = false;
+
+                if (coBangTKB) {
+                    soTKBHieuLucArr.forEach(sTKB => {
+                        const ct = layChiTietTKBTheoSoVaLop(sTKB, gvObj.giaoVien, l.lop);
+                        if (ct && ct.soTiet > 0) {
+                            tkbApDungVal += ct.soTiet;
+                            coTietTrongTKBChoTuan = true;
+                            ct.thuSet.forEach(th => tkbThuSet.add(th));
+                        }
+                    });
+                } else {
+                    tkbApDungVal = tt.tkbDaLen;
+                    coTietTrongTKBChoTuan = tt.tkbDaLen > 0;
+                }
+
+                lopTKBTong += tkbApDungVal;
+
+                const moTaDangDung = daySoTKBArr.length > 0 ? `số TKB ${daySoTKBArr.join(', ')}` : 'không ghi số TKB';
+                const moTaKHTuan = soTKBKHTuanArr.length > 0 ? `số TKB ${soTKBKHTuanArr.join(', ')}` : 'không có so_tkb ở kế hoạch tuần';
+
+                const lechSoTKBVoiKHTuan = coBangKHTuan && soTKBKHTuanArr.length > 0 && (
+                    daySoTKBArr.length === 0 ||
+                    daySoTKBArr.some(s => !soTKBKHTuanArr.includes(s))
+                );
+
+                const khongCoTietTKBHieuLucNhungVanLen =
+                    coBangTKB &&
+                    !coTietTrongTKBChoTuan &&
+                    (tt.tkbDaLen > 0 || tt.khTiet > 0 || daySoTKBArr.length > 0);
+
+                if (lechSoTKBVoiKHTuan || khongCoTietTKBHieuLucNhungVanLen) {
+                    const lyDo = [];
+                    if (lechSoTKBVoiKHTuan) lyDo.push(`đang dùng ${moTaDangDung} khác kế hoạch tuần (${moTaKHTuan})`);
+                    if (khongCoTietTKBHieuLucNhungVanLen) lyDo.push(`không có tiết của tuần này trong TKB (${moTaKHTuan}) nhưng vẫn lên/ký nhờ ${moTaDangDung}`);
+
+                    l.tuanSaiTKBSet.add(tenTuanLabel);
+                    l.canhBaoList.push(
+                        `${tenTuanLabel}: ${lyDo.join('; ')} → Cần sửa, áp dụng đúng TKB của ${tenTuanLabel}`
+                    );
+                    gvObj.canSua = true;
+                }
+
+                const tkbThuArr = Array.from(tkbThuSet);
+                const thuChuanArr = tkbThuArr.length > 0 ? tkbThuArr : khThuArr;
+                const thuKhop = thuChuanArr.length === 0
+                    ? true
+                    : (dayThuArr.length === thuChuanArr.length && dayThuArr.every(d => thuChuanArr.includes(d)));
+
+                const lechSoTietTKB = coTietTrongTKBChoTuan && tt.tkbDaLen !== tkbApDungVal;
+
+                if (tt.flagLech || !thuKhop) {
+                    const lyDo = [];
+                    if (!thuKhop) lyDo.push(`lệch thứ [${dayThuArr.join(', ') || 'Không rõ'} vs ${thuChuanArr.join(', ')}]`);
+                    if (tt.flagLech && lyDo.length === 0) lyDo.push('sai TKB áp dụng tuần');
+
+                    l.tuanSaiTKBSet.add(tenTuanLabel);
+                    l.canhBaoList.push(
+                        `${tenTuanLabel}: ${lyDo.join(', ')} → Cần sửa, áp dụng đúng TKB của ${tenTuanLabel}`
+                    );
+                    gvObj.canSua = true;
+                } else if (!lechSoTKBVoiKHTuan && !khongCoTietTKBHieuLucNhungVanLen && lechSoTietTKB) {
+                    l.thongTinList.push(
+                        `${tenTuanLabel}: TKB đã lên ${tt.tkbDaLen} tiết vs TKB tuần ${tkbApDungVal} tiết (lớp & thứ đúng - được)`
+                    );
+                }
+
+                if (tt.khTiet > 0 && coTietTrongTKBChoTuan && (tt.khTiet !== tkbApDungVal || tt.khLopSet.size !== dayLopArr.length)) {
+                    l.tuanSaiTKBSet.add(tenTuanLabel);
+                    l.canhBaoList.push(
+                        `${tenTuanLabel}: Kế hoạch (${tt.khLopSet.size} lớp, ${tt.khTiet} tiết) lệch với TKB tuần (${dayLopArr.length} lớp, ${tkbApDungVal} tiết)`
+                    );
+                    gvObj.canSua = true;
+                }
+            });
+
+            l.tkb = l.tkbExplicit > 0 ? l.tkbExplicit : lopTKBTong;
+            sumTKB += l.tkb;
+        });
+
+        gvObj.tongTKB = sumTKB;
+    });
+
+    const danhSachGV = Array.from(gvMap.values()).sort((a, b) =>
+        a.giaoVien.localeCompare(b.giaoVien, 'vi', { sensitivity: 'base' })
+    );
+
+    let tongCongTKB = 0;
+    let tongCongKeHoachChuaKy = 0;
+    let tongCongDaKy = 0;
+    let tongCongThieuNoiDung = 0;
+    let soDongCanSua = 0;
+
+    const tbodyHTML = danhSachGV.map((gv, idx) => {
+        tongCongTKB += gv.tongTKB;
+        tongCongKeHoachChuaKy += gv.tongKeHoachChuaKy;
+        tongCongDaKy += gv.tongDaKy;
+        tongCongThieuNoiDung += gv.tongThieuNoiDung;
+
+        const lechTKBVaKy = gv.tongTKB !== gv.tongDaKy;
+        const canCanhBao = gv.tongKeHoachChuaKy > 0 || lechTKBVaKy || gv.canSua || gv.tongThieuNoiDung > 0;
+        if (canCanhBao) soDongCanSua++;
+
+        const dsMonText = Array.from(gv.monSet).join(', ');
+        const lopBlocks = Array.from(gv.lopMap.values()).map(l => {
+            const tuanSaiArr = Array.from(l.tuanSaiTKBSet).sort(soSanhTuanTK);
+            const tuanChuaKyArr = Array.from(l.tuanChuaKyMap.entries())
+                .sort((a, b) => soSanhTuanTK(a[0], b[0]))
+                .map(([tKey, soTietCK]) => `${dinhDangTenTuanTK(tKey)} (${soTietCK} tiết)`);
+
+            const tuanThieuNDArr = Array.from(l.tuanThieuNoiDungMap.entries())
+                .sort((a, b) => soSanhTuanTK(a[0], b[0]))
+                .map(([tKey, info]) => {
+                    const viTriText = info.viTriSet.size > 0 ? ` — ${Array.from(info.viTriSet).join('; ')}` : '';
+                    return `${dinhDangTenTuanTK(tKey)}: ${info.soTiet} tiết${viTriText}`;
+                });
+
+            const lopCanCanhBao = l.keHoach > 0 || l.tkb !== l.daKy || l.canhBaoList.length > 0 || l.thieuNoiDungTiet > 0;
+
+            const thieuNDHtml = tuanThieuNDArr.length > 0
+                ? `<div class="lop-tuan-sai">Chưa có nội dung bài (${l.thieuNoiDungTiet} tiết) tại: <b>${escTK(tuanThieuNDArr.join(' | '))}</b></div>`
+                : '';
+            const tuanChuaKyHtml = tuanChuaKyArr.length > 0
+                ? `<div class="lop-tuan-sai">Tiết lên KH (chưa ký) tại: <b>${escTK(tuanChuaKyArr.join(', '))}</b></div>`
+                : '';
+            const tuanSaiSummaryHtml = tuanSaiArr.length > 0
+                ? `<div class="lop-tuan-sai">Tuần áp dụng sai TKB: <b>${escTK(tuanSaiArr.join(', '))}</b></div>`
+                : '';
+            const alertHtml = l.canhBaoList.length > 0
+                ? `<div class="lop-alert-text">⚠ ${escTK(l.canhBaoList.join(' ; '))}</div>`
+                : '';
+            const infoHtml = l.thongTinList.length > 0
+                ? `<div class="lop-info-text">ℹ ${escTK(l.thongTinList.join(' ; '))}</div>`
+                : '';
+
+            return `
+                <div class="lop-item ${lopCanCanhBao ? 'lop-item-alert' : ''}">
+                    <div class="lop-title">Lớp: ${escTK(l.lop)}</div>
+                    <div class="lop-detail">
+                        Đã dạy: <b>${l.daDay}</b> tiết &bull;
+                        Trên TKB: <b class="${l.tkb !== l.daKy ? 'val-alert' : ''}">${l.tkb}</b> tiết &bull;
+                        Tiết lên KH (chưa ký): <b class="${l.keHoach > 0 ? 'val-alert' : ''}">${l.keHoach}</b> tiết &bull;
+                        Đã ký: <b class="${l.tkb !== l.daKy ? 'val-alert' : ''}">${l.daKy}</b> tiết &bull;
+                        Thiếu nội dung: <b class="${l.thieuNoiDungTiet > 0 ? 'val-alert' : ''}">${l.thieuNoiDungTiet}</b> tiết
+                    </div>
+                    ${thieuNDHtml}
+                    ${tuanChuaKyHtml}
+                    ${tuanSaiSummaryHtml}
+                    ${alertHtml}
+                    ${infoHtml}
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <tr class="${canCanhBao ? 'row-alert' : ''}">
+                <td class="center">${idx + 1}</td>
+                <td><b class="${canCanhBao ? 'val-alert' : ''}">${escTK(gv.giaoVien)}</b></td>
+                <td>${escTK(dsMonText)}</td>
+                <td class="lop-col">${lopBlocks}</td>
+                <td class="center"><b class="${lechTKBVaKy ? 'val-alert' : ''}">${gv.tongTKB}</b></td>
+                <td class="center"><b class="${gv.tongKeHoachChuaKy > 0 ? 'val-alert' : ''}">${gv.tongKeHoachChuaKy}</b></td>
+                <td class="center"><b class="${lechTKBVaKy ? 'val-alert' : ''}">${gv.tongDaKy}</b></td>
+            </tr>
+        `;
+    }).join('');
+
+    const win = window.open('', '_blank');
+    win.document.write(`
+        <!DOCTYPE html>
+        <html lang="vi">
+        <head>
+            <meta charset="UTF-8">
+            <title>Thống kê Sổ đầu bài</title>
+            <style>
+                @page { size: A4 landscape; margin: 12mm; }
+                body { font-family: "Times New Roman", serif; font-size: 13px; color: #1e293b; margin: 16px; }
+                .header-box { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 14px; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; }
+                h2 { margin: 0; color: #1e3a8a; text-transform: uppercase; font-size: 18px; }
+                .sub { margin-top: 4px; font-size: 13px; color: #475569; }
+                .btn-print { padding: 6px 14px; background: #1e3a8a; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+                table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+                th, td { border: 1px solid #64748b; padding: 7px 8px; vertical-align: top; }
+                th { background: #e2e8f0; color: #0f172a; text-align: center; font-weight: bold; }
+                .center { text-align: center; vertical-align: middle; }
+                .lop-col { min-width: 310px; }
+                .lop-item { padding: 4px 6px; margin-bottom: 5px; background: #f8fafc; border-left: 3px solid #1e3a8a; border-radius: 2px; }
+                .lop-item:last-child { margin-bottom: 0; }
+                .lop-title { font-weight: bold; color: #1e3a8a; margin-bottom: 2px; }
+                .lop-detail { font-size: 12px; line-height: 1.4; }
+                .lop-tuan-sai { margin-top: 3px; font-size: 12px; color: #991b1b; }
+                .lop-alert-text { margin-top: 2px; font-size: 11.5px; color: #b91c1c; font-weight: bold; }
+                .lop-info-text { margin-top: 2px; font-size: 11.5px; color: #0f766e; }
+                .row-alert { background: #fef2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                .lop-item-alert { background: #fee2e2; border-left-color: #dc2626; }
+                .val-alert { color: #dc2626; font-weight: bold; }
+                tfoot td { background: #f1f5f9; font-weight: bold; }
+                @media print { .no-print { display: none; } body { margin: 0; } }
+            </style>
+        </head>
+        <body>
+            <div class="header-box">
+                <div>
+                    <h2>BẢNG THỐNG KÊ SỔ ĐẦU BÀI</h2>
+                    <div class="sub">
+                        Theo bộ lọc hiện tại &bull; Tổng số GV: <b>${danhSachGV.length}</b> &bull;
+                        Tổng số bản ghi: <b>${danhSachNguon.length}</b> &bull;
+                        Tiết thiếu nội dung bài: <b class="${tongCongThieuNoiDung > 0 ? 'val-alert' : ''}">${tongCongThieuNoiDung}</b> &bull;
+                        Dòng cần đối chiếu / sửa: <b class="val-alert">${soDongCanSua}</b>
+                    </div>
+                </div>
+                <button class="btn-print no-print" onclick="window.print()">In bảng thống kê</button>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:45px">STT</th>
+                        <th style="width:160px">Họ và tên giáo viên</th>
+                        <th style="width:140px">Môn dạy</th>
+                        <th>Lớp dạy (Tiêu đề lớp &amp; chi tiết tiết dạy/TKB/KH chưa ký/đã ký/nội dung)</th>
+                        <th style="width:115px">Tổng số tiết đã lên TKB</th>
+                        <th style="width:130px">Số tiết đã lên kế hoạch (chưa ký)</th>
+                        <th style="width:105px">Số tiết đã ký</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tbodyHTML}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="center">TỔNG CỘNG</td>
+                        <td class="center"><span class="${tongCongTKB !== tongCongDaKy ? 'val-alert' : ''}">${tongCongTKB}</span></td>
+                        <td class="center"><span class="${tongCongKeHoachChuaKy > 0 ? 'val-alert' : ''}">${tongCongKeHoachChuaKy}</span></td>
+                        <td class="center"><span class="${tongCongTKB !== tongCongDaKy ? 'val-alert' : ''}">${tongCongDaKy}</span></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </body>
+        </html>
+    `);
+    win.document.close();
+}
     </script>
 </body>
 </html>
