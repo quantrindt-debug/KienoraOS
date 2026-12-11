@@ -2236,7 +2236,9 @@ const MAP_TEN_MON = {
     "Sinh": "Sinh học",
     "GDKTPL": "Giáo dục Kinh tế & Pháp luật",
     "Địa": "Địa lý",
-    "TD": "Thể dục"
+    "TD": "Thể dục",
+    "congnghely": "Công nghệ lí",
+    "Lí": "Vật lí"
 };
 
 // 2. Hàm tự động điền danh sách môn học theo đúng nhom_cm từ tài khoản đăng nhập
@@ -2244,26 +2246,23 @@ function xuLyMonHocGiaoVien() {
     const selectEl = document.getElementById('txtMonHoc');
     if (!selectEl) return;
 
-    selectEl.innerHTML = ""; // Xóa dữ liệu cũ
+    selectEl.innerHTML = "";
 
-    // Lấy trực tiếp giá trị nhomCM từ session của giáo viên
-    let nhomCM = (window.currentSession && window.currentSession.nhomCM) ? window.currentSession.nhomCM.trim() : "";
+    const session = window.currentSession || window.userHienTai || window.currentUser || {};
+    let nhomCM = String(session.nhomCM || session.nhom_cm || "").trim();
     let danhSachMonHoc = [];
 
-    // 🎯 KIỂM TRA VÀ ÁNH XÁ CHÍNH XÁC THEO CƠ SỞ DỮ LIỆU
     if (nhomCM === "Lí_cn" || nhomCM.toLowerCase().includes("lí")) {
         danhSachMonHoc = ["Vật lý", "Công nghệ", "HĐTN (Hoạt động trải nghiệm)", "GDĐP (Giáo dục địa phương)"];
     } else if (MAP_TEN_MON[nhomCM]) {
         let tenChinh = MAP_TEN_MON[nhomCM];
         danhSachMonHoc = [tenChinh, "HĐTN (Hoạt động trải nghiệm)", "GDĐP (GD địa phương)"];
     } else if (nhomCM !== "") {
-        // Nếu nhom_cm trong CSDL là một tên bất kỳ khác (ví dụ "Tin học", "Sinh học"...)
         danhSachMonHoc = [nhomCM, "HĐTN (Hoạt động trải nghiệm)", "GDĐP (GD địa phương)"];
     } else {
-        danhSachMonHoc = ["Tin học", "HĐTN (Hoạt động trải nghiệm)", "GDĐP (GD địa phương)"];
+        danhSachMonHoc = [ "HĐTN (Hoạt động trải nghiệm)", "GDĐP (GD địa phương)"];
     }
 
-    // Đổ danh sách vào thẻ <select>
     danhSachMonHoc.forEach(mon => {
         let opt = document.createElement('option');
         opt.value = mon;
@@ -2271,10 +2270,9 @@ function xuLyMonHocGiaoVien() {
         selectEl.appendChild(opt);
     });
 
-    // Ưu tiên chọn môn đã lưu trong localStorage của giáo viên
-    let maGV = (window.currentSession && window.currentSession.maNhanSu) ? window.currentSession.maNhanSu : "default";
+    let maGV = String(session.maNhanSu || session.ma_nhan_su || "default").trim();
     let monDaChon = localStorage.getItem(`mon_chon_${maGV}`);
-    
+
     if (monDaChon && danhSachMonHoc.includes(monDaChon)) {
         selectEl.value = monDaChon;
         window.giaoVienMonHoc = monDaChon;
@@ -2283,7 +2281,6 @@ function xuLyMonHocGiaoVien() {
         window.giaoVienMonHoc = danhSachMonHoc[0];
     }
 
-    // Lắng nghe sự kiện thay đổi lựa chọn
     selectEl.onchange = function() {
         window.giaoVienMonHoc = this.value;
         localStorage.setItem(`mon_chon_${maGV}`, this.value);
@@ -3701,6 +3698,7 @@ window.hs_luuThongTinSuaToanDien = async function() {
         console.error("Lỗi chi tiết khi lưu dữ liệu:", error);
         alert("Lỗi khi lưu hồ sơ: " + (error.message || JSON.stringify(error)));
     }
+    loadDanhSachHocSinhTheoLop(lopChon);
 };
 //-------------------------Tải mẫu và upload excel danh sách học sinh -----------
 // ================= 1. TẢI FILE MẪU EXCEL =================
@@ -5731,99 +5729,179 @@ document.addEventListener('dblclick', function(e) {
     }
 });
 
-// 2. Hàm mở Modal và nạp thông tin điểm, nề nếp, loại điểm, loại nề nếp
+var MAP_COT_MON_SCNH = {
+    toan: 'Toán',
+    van: 'Ngữ văn',
+    anh: 'Ngoại ngữ',
+    nngu: 'Ngoại ngữ',
+    ly: 'Vật lí',
+    hoa: 'Hóa học',
+    sinh: 'Sinh học',
+    su: 'Lịch sử',
+    dia: 'Địa lí',
+    gdktpl: 'GDKT&PL',
+    tin: 'Tin học',
+    cong_nghe_ly: 'Công nghệ (Lâm/Công nghiệp)',
+    cong_nghe_sinh: 'Công nghệ (Nông nghiệp)',
+    td: 'Giáo dục thể chất',
+    gddp: 'Giáo dục địa phương',
+    gdqpan: 'GDQP&AN',
+    tnhn: 'HĐTN, HN'
+};
+
+function layMaNhanSuSCNH() {
+    var params = new URLSearchParams(window.location.search);
+    return String(
+        params.get('maNhanSu') ||
+        (window.currentUser && window.currentUser.ma_nhan_su) ||
+        (window.userHienTai && window.userHienTai.ma_nhan_su) ||
+        window.maNhanSu ||
+        localStorage.getItem('ma_nhan_su') ||
+        ''
+    ).trim();
+}
+
+async function layMonPhanCongSCNH(client, maLop, maNhanSu) {
+    if (!client || !maLop || !maNhanSu) return '';
+    try {
+        var res = await client
+            .from('cau_hinh_lop_hoc_ckcl')
+            .select('*')
+            .eq('ma_lop', String(maLop).trim())
+            .maybeSingle();
+
+        if (res.error || !res.data) return '';
+
+        var maNS = String(maNhanSu).trim().toLowerCase();
+        var keys = Object.keys(MAP_COT_MON_SCNH);
+        for (var i = 0; i < keys.length; i++) {
+            var col = keys[i];
+            var val = res.data[col];
+            if (val !== undefined && val !== null && String(val).trim().toLowerCase() === maNS) {
+                return MAP_COT_MON_SCNH[col];
+            }
+        }
+        return '';
+    } catch (e) {
+        console.warn('Loi doc cau_hinh_lop_hoc_ckcl:', e);
+        return '';
+    }
+}
+
+function ganGiaTriMonHoc(tenMon) {
+    if (!tenMon) return;
+    var elMon = document.getElementById('txtMonHoc');
+    if (!elMon) return;
+
+    if (elMon.tagName === 'SELECT') {
+        var daCo = Array.prototype.some.call(elMon.options, function(opt) {
+            return String(opt.value).trim().toLowerCase() === String(tenMon).trim().toLowerCase() ||
+                   String(opt.textContent).trim().toLowerCase() === String(tenMon).trim().toLowerCase();
+        });
+        if (!daCo) {
+            var optMoi = document.createElement('option');
+            optMoi.value = tenMon;
+            optMoi.textContent = tenMon;
+            elMon.appendChild(optMoi);
+        }
+    }
+    elMon.value = tenMon;
+}
+
 async function moModalHocSinh(id, maHsTruyenVao, tenHsTruyenVao, lopTruyenVao) {
-    const client = typeof db !== 'undefined' ? db : window.db;
+    var client = typeof db !== 'undefined' ? db : window.db;
     if (!client || typeof client.from !== 'function') {
-        alert("⚠️ Biến kết nối 'db' chưa sẵn sàng!");
+        alert("Bien ket noi 'db' chua san sang!");
         return;
     }
 
-    // Hiển thị trạng thái đang tải
-    document.getElementById('lblTenHocSinh').textContent = tenHsTruyenVao || "Đang đồng bộ hồ sơ...";
-    document.getElementById('lblLopHoc').textContent = lopTruyenVao ? `Lớp: ${lopTruyenVao}` : "";
+    document.getElementById('lblTenHocSinh').textContent = tenHsTruyenVao || 'Đang đồng bộ hồ sơ...';
+    document.getElementById('lblLopHoc').textContent = lopTruyenVao ? ('Lớp: ' + lopTruyenVao) : '';
     document.getElementById('currentHocSinhId').value = id;
     document.getElementById('currentMaHocSinh').value = maHsTruyenVao || '';
     document.getElementById('currentLop').value = lopTruyenVao || '';
-    
-    // 🎯 TỰ ĐỘNG LẤY MÔN HỌC CỦA GIÁO VIÊN ĐIỀN VÀO Ô MÔN HỌC
-    // (Thầy thay 'window.giaoVienMonHoc' bằng tên biến thực tế lưu môn dạy của thầy trong code, ví dụ: 'Toán', 'Tin học'...)
-    let monHocMacDinh = window.giaoVienMonHoc || window.monHocDay || "Chưa phân công"; 
-    
-    if (document.getElementById('txtMonHoc')) {
-        document.getElementById('txtMonHoc').value = monHocMacDinh;
+
+    // 1. Lấy môn mặc định & tra cứu phân công thực tế của lớp trong cau_hinh_lop_hoc_ckcl
+    let monHocMacDinh = window.giaoVienMonHoc || window.monHocDay || "Chưa phân công môn";
+    var maNhanSu = layMaNhanSuHienTai();
+    var monPhanCong = await layMonPhanCongSCNH(client, lopTruyenVao, maNhanSu);
+    if (monPhanCong) {
+        monHocMacDinh = monPhanCong;
     }
 
-    document.getElementById('txtDiemSo').value = "";
-    document.getElementById('txtNeNep').value = "";
-    document.getElementById('txtGhiChu').value = "";
-    
+    ganGiaTriMonHoc(monHocMacDinh);
+
+    document.getElementById('txtDiemSo').value = '';
+    document.getElementById('txtNeNep').value = '';
+    document.getElementById('txtGhiChu').value = '';
+
     document.getElementById('studentDetailModal').classList.remove('hidden');
-// 🎯 GỌI HÀM NÀY ĐỂ TỰ ĐỘNG ĐIỀN MÔN HỌC
-    xuLyMonHocGiaoVien();
+
+    // 2. Gọi hàm xử lý môn theo giáo viên rồi áp lại monPhanCong để không bị ghi đè
+    if (typeof xuLyMonHocGiaoVien === 'function') {
+        xuLyMonHocGiaoVien(monHocMacDinh, lopTruyenVao);
+        if (monPhanCong) {
+            ganGiaTriMonHoc(monPhanCong);
+        }
+    }
+
     try {
-        let { data, error } = await client
+        var hsRes = await client
             .from('ho_so_hoc_sinh')
             .select('*')
             .eq('id', id)
-            // Nếu thầy muốn phân biệt rõ từng môn học riêng biệt cho mỗi học sinh trong bảng, 
-            // thầy có thể kết hợp thêm điều kiện `.eq('mon_hoc', monHocMacDinh)` ở đây nếu cần.
             .maybeSingle();
 
-        if (error) throw error;
+        if (hsRes.error) throw hsRes.error;
+        var data = hsRes.data;
 
-        // Nếu chưa có hồ sơ, tạo mới với môn học mặc định luôn
         if (!data) {
-            const insertRes = await client
+            var insertRes = await client
                 .from('ho_so_hoc_sinh')
-                .insert([
-                    { 
-                        id: id, 
-                        ma_hoc_sinh: maHsTruyenVao || '', 
-                        ho_ten: tenHsTruyenVao || 'Học sinh', 
-                        lop: lopTruyenVao || '',
-                        mon_hoc: monHocMacDinh, // Lưu luôn môn học của giáo viên
-                        diem_so: "", 
-                        loai_diem: "Điểm miệng",
-                        ne_nep: "", 
-                        loai_nep_nep: "Biểu dương / Tốt",
-                        ghi_chu: "" 
-                    }
-                ])
+                .insert([{
+                    id: id,
+                    ma_hoc_sinh: maHsTruyenVao || '',
+                    ho_ten: tenHsTruyenVao || 'Học sinh',
+                    lop: lopTruyenVao || '',
+                    mon_hoc: monHocMacDinh,
+                    diem_so: '',
+                    loai_diem: 'Điểm miệng',
+                    ne_nep: '',
+                    loai_nep_nep: 'Biểu dương / Tốt',
+                    ghi_chu: ''
+                }])
                 .select()
                 .single();
-                
+
             if (!insertRes.error) {
                 data = insertRes.data;
             }
         }
 
-        // Đổ dữ liệu lên Modal
         if (data) {
             document.getElementById('lblTenHocSinh').textContent = data.ho_ten || tenHsTruyenVao || 'Học sinh';
-            document.getElementById('lblLopHoc').textContent = data.lop ? `Lớp: ${data.lop}` : "";
+            document.getElementById('lblLopHoc').textContent = data.lop ? ('Lớp: ' + data.lop) : '';
             document.getElementById('currentMaHocSinh').value = data.ma_hoc_sinh || maHsTruyenVao || '';
             document.getElementById('currentLop').value = data.lop || lopTruyenVao || '';
-            
-            if (document.getElementById('txtMonHoc')) {
-                // Nếu trong cơ sở dữ liệu đã có môn học rồi thì dùng, chưa có thì lấy mặc định của giáo viên
-                document.getElementById('txtMonHoc').value = data.mon_hoc || monHocMacDinh;
-            }
-            
+
+            // 3. Ưu tiên môn được phân công cho GV ở lớp này; nếu không có thì lấy môn lưu trong hồ sơ hoặc mặc định
+            var monHienThi = monPhanCong || data.mon_hoc || monHocMacDinh;
+            ganGiaTriMonHoc(monHienThi);
+
             document.getElementById('txtDiemSo').value = data.diem_so || '';
             if (document.getElementById('selLoaiDiem') && data.loai_diem) {
                 document.getElementById('selLoaiDiem').value = data.loai_diem;
             }
-            
+
             document.getElementById('txtNeNep').value = data.ne_nep || '';
             if (document.getElementById('selLoaiNeNep') && data.loai_nep_nep) {
                 document.getElementById('selLoaiNeNep').value = data.loai_nep_nep;
             }
-            
+
             document.getElementById('txtGhiChu').value = data.ghi_chu || '';
         }
     } catch (err) {
-        console.error("Lỗi tải hồ sơ học sinh:", err);
+        console.error('Lỗi tải hồ sơ học sinh:', err);
     }
 }
 // 3. Hàm đóng modal
@@ -8017,16 +8095,20 @@ function layTenHoacMaLopTuBanGhi(row) {
 // ==========================================
 function layMaNhanSuHienTai() {
     const params = new URLSearchParams(window.location.search);
-    const u =
-        (typeof currentUser !== 'undefined' && currentUser) ||
-        window.currentUser ||
-        window.userInfo ||
-        window.nguoiDungHienTai ||
-        window.thongTinGiaoVien ||
-        {};
-    const s = (typeof currentSession !== 'undefined' && currentSession) || window.currentSession || {};
+    const getSources = () => {
+        const u =
+            (typeof currentUser !== 'undefined' && currentUser) ||
+            window.currentUser ||
+            window.userInfo ||
+            window.nguoiDungHienTai ||
+            window.thongTinGiaoVien ||
+            {};
+        const s = (typeof currentSession !== 'undefined' && currentSession) || window.currentSession || {};
+        return { u, s };
+    };
 
-    return String(
+    let { u, s } = getSources();
+    let ma = String(
         u.ma_nhan_su ||
         u.maNhanSu ||
         s.ma_nhan_su ||
@@ -8037,6 +8119,24 @@ function layMaNhanSuHienTai() {
         params.get('ma_nhan_su') ||
         ''
     ).trim();
+
+    if (!ma && typeof initSessionData === 'function') {
+        initSessionData();
+        ({ u, s } = getSources());
+        ma = String(
+            u.ma_nhan_su ||
+            u.maNhanSu ||
+            s.ma_nhan_su ||
+            s.maNhanSu ||
+            window.maNhanSu ||
+            window.ma_nhan_su ||
+            localStorage.getItem('maNhanSu') ||
+            localStorage.getItem('ma_nhan_su') ||
+            ''
+        ).trim();
+    }
+
+    return ma;
 }
 
 function kiemTraCheDoKyThuatToiCao() {
