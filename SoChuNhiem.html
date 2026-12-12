@@ -9,6 +9,7 @@
     <!-- Thư viện Supabase JS Client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
     <style>
     @media print {
     @page {
@@ -619,8 +620,23 @@ input[type="date"] {
             </h2>
             <p class="text-xs text-slate-500 mt-0.5">Tra cứu, cập nhật thông tin cá nhân, gia đình, địa danh và sức khỏe học sinh.</p>
         </div>
+       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <div id="thong-bao-doi-chieu-hs" style="font-size:13px;color:#0f172a;font-weight:600;">
+                Đang hiển thị danh sách học sinh hiện tại của lớp (có thể sửa trực tiếp trên bảng).
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" onclick="taiMauExcelKemDuLieuCu()" style="padding:6px 12px;background:#0284c7;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;">
+                    📥 Tải mẫu kèm dữ liệu cũ
+                </button>
+                <button type="button" onclick="moModalCapNhatHSTUExcel()" style="padding:6px 12px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;">
+                    📋 Cập nhật tổ &amp; hoàn cảnh từ Excel
+                </button>
+            </div>
+        </div>
         
         <div class="flex items-center gap-3 flex-wrap">
+                
+
             <select id="selectLopQuanLyHS" class="rounded-lg border-slate-300 border px-3 py-2 text-xs bg-slate-50 font-medium">
                 <option value="">-- Chọn lớp quản lý --</option>
             </select>
@@ -825,7 +841,7 @@ input[type="date"] {
 
     <!-- THANH CHỌN SƠ ĐỒ THEO TUẦN -->
     <div class="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-        <div class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <div class="flex items-center gap-2 text-xs font-semibold text-slate-700 flex-wrap">
             <span>📅 Sơ đồ theo tuần:</span>
             <select
                 id="selectTuanSoDo"
@@ -834,7 +850,14 @@ input[type="date"] {
             >
                 <option value="">-- Đang tải tuần --</option>
             </select>
+            <span
+                id="lblKhoangNgayTuanSoDo"
+                class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-medium border border-slate-200"
+            >
+                Từ: --/--/---- — Đến: --/--/----
+            </span>
         </div>
+
 
         <div class="flex items-center gap-2">
             <button
@@ -845,8 +868,8 @@ input[type="date"] {
                 + Thêm tuần mới
             </button>
         </div>
-    </div>
 
+    </div>
     <!-- 2. THANH BẢNG ĐEN / BỤC GIẢNG -->
     <div class="w-full bg-slate-800 text-white py-2.5 rounded-lg text-center font-bold text-xs uppercase tracking-wider shadow-inner">
         BẢNG ĐEN / BỤC GIẢNG (PHÍA TRÊN)
@@ -2096,6 +2119,76 @@ input[type="date"] {
         </table>
     </div>
 </div>
+<!-- Cập nhật danh sách tổ và học sinh hoàn cảnh từ nút-->
+<!-- Modal cập nhật danh sách học sinh -->
+<div id="modal-cap-nhat-hs-excel" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;width:100%;max-width:960px;max-height:90vh;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 25px -5px rgba(0,0,0,0.2);">
+        <div style="padding:14px 18px;background:#1e3a8a;color:#fff;display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:16px;">CẬP NHẬT TỔ, HOÀN CẢNH ĐẶC BIỆT &amp; GHI CHÚ HỌC SINH</strong>
+            <button type="button" onclick="dongModalCapNhatHSTUExcel()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;">&times;</button>
+        </div>
+
+        <div style="padding:16px;overflow-y:auto;flex:1;">
+            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#334155;">
+                <b>Hướng dẫn:</b> Tải file mẫu <code>.xlsx</code> (hoặc tự chuẩn bị 7 cột:
+                <code>STT | Mã lớp | Mã học sinh | Họ và tên | Mã tổ | Hoàn cảnh đặc biệt | Ghi chú</code>),
+                sau đó <b>chọn file Excel</b> hoặc <b>copy-paste (Ctrl+V)</b> vào ô bên dưới. Hệ thống đối chiếu theo <b>Mã học sinh + Mã lớp</b> và giữ nguyên Họ tên từ CSDL.
+            </div>
+
+            <textarea id="txt-paste-excel-hs" rows="4"
+                placeholder="Dán dữ liệu từ Excel tại đây (Ctrl + V)..."
+                onpaste="setTimeout(xuLyDuLieuDanExcelHS, 0)"
+                style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #94a3b8;border-radius:6px;font-family:monospace;font-size:12.5px;margin-bottom:10px;"></textarea>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <div id="thong-bao-doi-chieu-hs" style="font-size:13px;color:#0f172a;font-weight:600;">
+                    Đang hiển thị danh sách học sinh hiện tại của lớp (có thể sửa trực tiếp trên bảng).
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" onclick="taiMauExcelKemDuLieuCu()" style="padding:6px 12px;background:#0284c7;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;">
+                        📥 Tải mẫu kèm dữ liệu cũ
+                    </button>
+                    <button type="button" onclick="chonFileExcelCapNhatHS()" style="padding:6px 12px;background:#0f766e;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;">
+                        📂 Tải từ Excel (.xlsx)
+                    </button>
+                    <button type="button" onclick="xuLyDuLieuDanExcelHS()" style="padding:6px 12px;background:#4f46e5;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:600;">
+                        ⚡ Đối chiếu dữ liệu dán
+                    </button>
+                    <button type="button" onclick="napDanhSachHSHienTaiVaoBang()" style="padding:6px 12px;background:#e2e8f0;color:#0f172a;border:none;border-radius:5px;cursor:pointer;font-weight:600;">
+                        🔄 Nạp lại DS lớp hiện tại
+                    </button>
+                    <input type="file" id="input-file-excel-hs" accept=".xlsx,.xls,.csv" style="display:none;" onchange="xuLyFileExcelCapNhatHS(event)">
+                </div>
+            </div>
+
+            <!-- Bảng xem trước sau đối chiếu / chỉnh sửa trực tiếp -->
+            <div style="overflow-x:auto;border:1px solid #cbd5e1;border-radius:6px;">
+                <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                    <thead>
+                        <tr style="background:#e2e8f0;color:#0f172a;">
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:45px;">STT</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:90px;">Mã lớp</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:125px;">Mã HS</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;">Họ và tên (từ CSDL)</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:95px;">Mã tổ</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:180px;">Hoàn cảnh đặc biệt</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;">Ghi chú (khuyết tật, hộ nghèo...)</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:110px;">Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-preview-hs-excel"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div style="padding:12px 18px;background:#f1f5f9;border-top:1px solid #cbd5e1;display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" onclick="dongModalCapNhatHSTUExcel()" style="padding:8px 16px;background:#64748b;color:#fff;border:none;border-radius:6px;cursor:pointer;">Đóng</button>
+            <button type="button" id="btn-luu-cap-nhat-hs" onclick="luuCapNhatDanhSachHS()" style="padding:8px 18px;background:#15803d;color:#fff;border:none;border-radius:6px;font-weight:700;cursor:pointer;">
+                💾 Lưu cập nhật vào CSDL
+            </button>
+        </div>
+    </div>
+</div>
     </main>
 
     <!-- Script Xử lý Logic & Supabase -->
@@ -2745,7 +2838,7 @@ if (gvcnInfo.email) setText('gvEmail', gvcnInfo.email);
                     ? dsHsDacBiet.map((hs, idx) => {
                         const ten = hs.ho_va_ten || hs.ho_ten || hs.ten || '';
                         const ngaySinh = typeof hienThiNgayVN === 'function' ? hienThiNgayVN(hs.ngay_sinh) : (hs.ngay_sinh || '');
-                        const hoanCanh = hs.hoan_canh_dac_biet || hs.doi_tuong || hs.ghi_chu || 'Hoàn cảnh đặc biệt';
+                        const hoanCanh = hs.dien_chinh_sach || hs.doi_tuong || hs.ghi_chu || 'Hoàn cảnh đặc biệt';
                         const lienHe = hs.dien_thoai_ll || hs.sdt_phu_huynh || hs.sdt || '';
                         return `
                             <tr>
@@ -4092,6 +4185,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 async function loadDanhSachLopSoDo() {
+
     try {
         const selectEl = document.getElementById('selectLopSoDo');
         if (!selectEl) return;
@@ -4125,7 +4219,7 @@ async function loadDanhSachLopSoDo() {
 
 let currentClassStudents = []; // Danh sách học sinh của lớp đang chọn
 let draggingStudentId = null;  // Biến lưu ID học sinh đang kéo
-
+ 
 // Khi thay đổi lớp học trên dropdown
 document.getElementById('selectLopSoDo')?.addEventListener('change', async function() {
     let lop = this.value;
@@ -4135,6 +4229,14 @@ document.getElementById('selectLopSoDo')?.addEventListener('change', async funct
         return;
     }
     await taiDanhSachHocSinhVaSoDo(lop);
+
+    // Sau khi tải xong sơ đồ & tuần mặc định của lớp, cập nhật ngay khoảng ngày từ CauHinhTuan
+    const tuanDangChon = window.currentWeekSoDo || document.getElementById('selectTuanSoDo')?.value || '';
+    if (typeof capNhatKhoangNgayTuanSoDo === 'function') {
+        await capNhatKhoangNgayTuanSoDo(tuanDangChon);
+    }
+
+
 });
 
 async function taiDanhSachHocSinhVaSoDo(lopRaw) {
@@ -5329,6 +5431,81 @@ function capNhatDropdownTuan(danhSachTuan = [], tuanDangChon = '') {
         sel.value = tuanDangChon;
     }
 }
+let cacheCauHinhTuan = [];
+
+function dinhDangNgayVN(val) {
+    if (!val) return '--/--/----';
+    const s = String(val).trim();
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) {
+        return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+    return s;
+}
+
+async function layDanhSachCauHinhTuan(forceReload = false) {
+    if (!forceReload && Array.isArray(cacheCauHinhTuan) && cacheCauHinhTuan.length > 0) {
+        return cacheCauHinhTuan;
+    }
+
+    const clientSB = window.db || window.supabaseClient || window.supabase;
+    if (!clientSB || typeof clientSB.from !== 'function') {
+        return cacheCauHinhTuan;
+    }
+
+    const { data, error } = await clientSB
+        .from('CauHinhTuan')
+        .select('*');
+
+    if (error) {
+        console.error('Lỗi đọc bảng CauHinhTuan:', error);
+        return cacheCauHinhTuan;
+    }
+
+    cacheCauHinhTuan = Array.isArray(data) ? data : [];
+    return cacheCauHinhTuan;
+}
+
+async function capNhatKhoangNgayTuanSoDo(maTuanChon) {
+    const lbl = document.getElementById('lblKhoangNgayTuanSoDo');
+    const sel = document.getElementById('selectTuanSoDo');
+    const keyTuan = String(maTuanChon ?? sel?.value ?? '').trim();
+
+    if (!lbl) return { tuNgay: '', denNgay: '' };
+    if (!keyTuan) {
+        lbl.textContent = 'Từ: --/--/---- — Đến: --/--/----';
+        return { tuNgay: '', denNgay: '' };
+    }
+
+    const dsTuan = await layDanhSachCauHinhTuan();
+
+    const row = dsTuan.find(item => {
+        const candidates = [
+            item?.tuan,
+            item?.so_tuan,
+            item?.ma_tuan,
+            item?.ten_tuan,
+            item?.id
+        ].map(v => v !== undefined && v !== null ? String(v).trim() : '');
+
+        return candidates.includes(keyTuan);
+    });
+
+    const tuNgay = String(
+        row?.tu_ngay ?? row?.ngay_bat_dau ?? row?.start_date ?? row?.ngay_dau ?? ''
+    ).trim();
+    const denNgay = String(
+        row?.den_ngay ?? row?.ngay_ket_thuc ?? row?.end_date ?? row?.ngay_cuoi ?? ''
+    ).trim();
+
+    lbl.textContent = `Từ: ${dinhDangNgayVN(tuNgay)} — Đến: ${dinhDangNgayVN(denNgay)}`;
+    return { tuNgay, denNgay };
+}
 
 async function chonSoDoTheoTuan(maTuanChon) {
     const selLop =
@@ -5347,10 +5524,13 @@ async function chonSoDoTheoTuan(maTuanChon) {
 
     window.currentWeekSoDo = maTuan;
 
+    // Cập nhật ngay khoảng ngày của tuần đang chọn từ bảng CauHinhTuan
+    const { tuNgay, denNgay } = await capNhatKhoangNgayTuanSoDo(maTuan);
+    console.log('Tuần sơ đồ:', maTuan, '| Từ:', tuNgay, '| Đến:', denNgay);
+
     const tenLopSach = lop.replace(/^lớp\s+/i, '').trim();
     const tenLopDayDu = "Lớp " + tenLopSach;
 
-    // Thử tìm theo "Lớp ..." trước, nếu không có thì thử tên gốc
     let { data: rows, error } = await db
         .from('cau_hinh_lop_hoc_ckcl')
         .select('lop_hoc, vi_tri_to_json')
@@ -5377,6 +5557,7 @@ async function chonSoDoTheoTuan(maTuanChon) {
     const theoTuan = parsed.theo_tuan || {};
     if (typeof capNhatDropdownTuan === 'function') {
         capNhatDropdownTuan(Object.keys(theoTuan), maTuan);
+        await capNhatKhoangNgayTuanSoDo(maTuan);
     }
 
     const duLieuTuan = theoTuan[maTuan];
@@ -5388,7 +5569,6 @@ async function chonSoDoTheoTuan(maTuanChon) {
     if (duLieuTuan.thu_tu_to) window.viTriTo = duLieuTuan.thu_tu_to;
     if (duLieuTuan.ban_row_capacity) window.banRowCapacity = duLieuTuan.ban_row_capacity;
 
-    // Sắp xếp lại danh sách học sinh theo chi_tiet_ban của tuần được chọn
     if (Array.isArray(currentClassStudents) && currentClassStudents.length > 0 && duLieuTuan.chi_tiet_ban) {
         const thuTuId = [];
         for (let t = 1; t <= 4; t++) {
@@ -5418,7 +5598,6 @@ async function chonSoDoTheoTuan(maTuanChon) {
         });
     }
 
-    // Vẽ lại giao diện sơ đồ
     if (typeof renderSoDoChoNgoi === 'function') {
         renderSoDoChoNgoi(currentClassStudents);
     } else if (typeof renderSoDoTuDanhSach === 'function') {
@@ -5465,8 +5644,9 @@ function inSoDoNgang() {
         printWeekSpan = document.createElement('span');
         printWeekSpan.id = 'printWeekLabel';
         printWeekSpan.style.display = 'none';
-        selTuan.parentElement.appendChild(printWeekSpan);
+        selTuan.insertAdjacentElement('afterend', printWeekSpan);
     }
+
     if (printWeekSpan) {
         printWeekSpan.textContent = tenTuanHienTai;
     }
@@ -5513,6 +5693,14 @@ function inSoDoNgang() {
 
     printStyle.innerHTML = `
         @media print {
+                #selectTuanSoDo,
+                #printWeekLabe,
+                #lblKhoangNgayTuanSoDo {
+                    order: initial !important;
+                    float: none !important;
+                }
+            
+
             @page {
                 size: A4 landscape !important;
                 margin: 3.5mm !important;
@@ -6051,7 +6239,9 @@ async function loadCauHinhTuanHienTai() {
             }
 
             // Lưu vào biến toàn cục để các chức năng khác dùng chung
+            window.dsCauHinhTuan = data;
             window.tuanHienTaiDangChon = currentWeekValue;
+
             console.log("Đã tải thành công tuần làm việc hiện tại:", currentWeekValue);
         }
     } catch (err) {
@@ -10674,7 +10864,499 @@ async function scn_ghiVoiTuDongBoCotLoi(client, lop, tuan, payloadBanDau) {
         setTimeout(() => window.scn_ganNutGanBanhXe(), 200);
     }
 })();
+//Cập nhật danh sách học sinh có hoàn cảnh đặc biệt
+// Biến tạm lưu danh sách dòng đang thao tác trong modal
+let dsDongPreviewHS = [];
 
+function chuanHoaKeyHS(val) {
+    return String(val ?? '').trim().toLowerCase();
+}
+
+/**
+ * Thay 2 hàm cầu nối dưới đây cho khớp tên biến/hàm hiện có trong dự án Sổ chủ nhiệm của bạn:
+ * 1. layDanhSachHSCuaLopHienTai(): trả về mảng HS của lớp đang mở từ CSDL
+ *    Mỗi phần tử dạng: { id, ma_lop, ma_hoc_sinh, ho_ten, ma_to, hoan_canh_dac_biet, ghi_chu }
+ * 2. capNhatDanhSachHSVaoCSDL(danhSachHopLe): lưu các bản ghi đã cập nhật vào Supabase / Google Sheets / API
+ */
+function layMaLopQuanLyDangChon() {
+    const selectLop = document.getElementById('selectLopQuanLyHS');
+    const valSelect = String(selectLop?.value ?? '').trim();
+    if (valSelect && valSelect !== '--') {
+        return valSelect;
+    }
+
+    const lblLop = document.getElementById('lblLopDangXem');
+    const valLbl = String(lblLop?.textContent ?? '').trim();
+    if (valLbl && valLbl !== '--') {
+        return valLbl;
+    }
+
+    return '';
+}
+
+function layDanhSachHSCuaLopHienTai() {
+    const ds = Array.isArray(globalDanhSachHS)
+        ? globalDanhSachHS
+        : (Array.isArray(window.globalDanhSachHS) ? window.globalDanhSachHS : []);
+
+    if (!ds.length) return [];
+
+    const maLopChon = layMaLopQuanLyDangChon().trim().toLowerCase();
+    if (maLopChon) {
+        const locTheoLop = ds.filter(hs => {
+            const lopRow = String(hs?.ma_lop ?? hs?.lop ?? '').trim().toLowerCase();
+            return lopRow === maLopChon;
+        });
+        if (locTheoLop.length > 0) return locTheoLop;
+    }
+
+    return ds;
+}
+
+function moModalCapNhatHSTUExcel() {
+    const modal = document.getElementById('modal-cap-nhat-hs-excel');
+    const txt = document.getElementById('txt-paste-excel-hs');
+    if (txt) txt.value = '';
+    napDanhSachHSHienTaiVaoBang();
+    if (modal) modal.style.display = 'flex';
+}
+
+function dongModalCapNhatHSTUExcel() {
+    const modal = document.getElementById('modal-cap-nhat-hs-excel');
+    if (modal) modal.style.display = 'none';
+}
+
+// Chế độ 1: Nạp danh sách HS hiện tại của lớp để giáo viên sửa trực tiếp từng ô
+function napDanhSachHSHienTaiVaoBang() {
+    const dsCSDL = layDanhSachHSCuaLopHienTai();
+    const listHS = Array.isArray(dsCSDL) ? dsCSDL : [];
+
+    dsDongPreviewHS = listHS.map((hs, idx) => ({
+        stt: idx + 1,
+        idCSDL: hs?.id ?? null,
+        ma_lop: String(hs?.ma_lop ?? hs?.lop ?? '').trim(),
+        ma_hoc_sinh: String(hs?.ma_hoc_sinh ?? hs?.ma_hs ?? '').trim(),
+        ho_ten_csdl: String(hs?.ho_va_ten ?? hs?.ho_ten ?? '').trim(),
+        ma_to: String(hs?.to_so ?? hs?.ma_to ?? hs?.to ?? '').trim(),
+        dien_chinh_sach: String(hs?.dien_chinh_sach ?? hs?.hoan_canh ?? '').trim(),
+        ghi_chu: String(hs?.ghi_chu ?? '').trim(),
+        hopLe: true,
+        lyDoLoi: ''
+    }));
+
+    const infoEl = document.getElementById('thong-bao-doi-chieu-hs');
+    if (infoEl) {
+        infoEl.textContent = `Danh sách lớp hiện tại: ${dsDongPreviewHS.length} học sinh (sửa trực tiếp trên bảng hoặc dán từ Excel).`;
+    }
+
+    if (typeof renderBangPreviewHS === 'function') {
+        renderBangPreviewHS();
+    }
+}
+function chonFileExcelCapNhatHS() {
+    const input = document.getElementById('input-file-excel-hs');
+    if (input) {
+        input.value = '';
+        input.click();
+    } else {
+        alert('Không tìm thấy ô chọn file #input-file-excel-hs trong modal!');
+    }
+}
+
+async function xuLyFileExcelCapNhatHS(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+
+    try {
+        let textTab = '';
+
+        if (typeof XLSX !== 'undefined' && /\.(xlsx|xls)$/i.test(file.name)) {
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(buffer, { type: 'array', raw: false });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            textTab = XLSX.utils.sheet_to_csv(ws, { FS: '\t', blankrows: false });
+        } else {
+            const rawText = await file.text();
+            textTab = rawText
+                .replace(/^\uFEFF/, '')
+                .split(/\r?\n/)
+                .filter(line => line.trim() !== '')
+                .map(line => {
+                    if (typeof tachDongExcelHoacCSV === 'function') {
+                        return tachDongExcelHoacCSV(line).join('\t');
+                    }
+                    return line.split(',').map(c => c.trim()).join('\t');
+                })
+                .join('\n');
+        }
+
+        const txtArea = document.getElementById('txt-paste-excel-hs');
+        if (txtArea) {
+            txtArea.value = textTab;
+        }
+
+        if (typeof xuLyDuLieuDanExcelHS === 'function') {
+            xuLyDuLieuDanExcelHS();
+        } else if (typeof napDanhSachHSHienTaiVaoBang === 'function') {
+            napDanhSachHSHienTaiVaoBang();
+        }
+    } catch (err) {
+        console.error('Lỗi đọc file Excel:', err);
+        alert('Không đọc được file Excel: ' + (err?.message || err));
+    }
+}
+// 2. Lưu cập nhật vào CSDL (ghi vào cột to_so)
+async function luuCapNhatDanhSachHS() {
+    const dsCanLuu = dsDongPreviewHS.filter(r => r.hopLe && r.ma_hoc_sinh);
+    if (dsCanLuu.length === 0) {
+        alert('Không có dòng học sinh hợp lệ (khớp mã HS & mã lớp) để lưu!');
+        return;
+    }
+
+    const btn = document.getElementById('btn-luu-cap-nhat-hs');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang lưu...';
+    }
+
+    try {
+        const clientSB = window.db || window.supabaseClient || window.supabase;
+        if (clientSB && typeof clientSB.from === 'function') {
+            for (const item of dsCanLuu) {
+                const payload = {
+                    to_so: item.ma_to || null,
+                    dien_chinh_sach: item.dien_chinh_sach || null,
+                    ghi_chu: item.ghi_chu || null
+                };
+
+                let query = clientSB.from('hoc_sinh').update(payload).eq('ma_hoc_sinh', item.ma_hoc_sinh);
+                if (item.ma_lop) {
+                    query = query.eq('ma_lop', item.ma_lop);
+                }
+                const { error } = await query;
+                if (error) throw error;
+            }
+        }
+
+        alert(`Đã cập nhật thành công ${dsCanLuu.length} học sinh!`);
+        dongModalCapNhatHSTUExcel();
+
+        const lopHienTai = layMaLopQuanLyDangChon() || dsCanLuu[0]?.ma_lop || '';
+        if (lopHienTai && typeof loadDanhSachHocSinhTheoLop === 'function') {
+            await loadDanhSachHocSinhTheoLop(lopHienTai);
+        }
+    } catch (err) {
+        console.error('Lỗi cập nhật danh sách HS:', err);
+        alert('Có lỗi khi lưu dữ liệu: ' + (err?.message || err));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '💾 Lưu cập nhật vào CSDL';
+        }
+    }
+}
+
+// Chế độ 2: Xử lý khi dán từ Excel (STT | Mã lớp | Mã HS | Họ tên | Mã tổ | Hoàn cảnh đặc biệt | Ghi chú)
+function xuLyDuLieuDanExcelHS() {
+    const rawText = document.getElementById('txt-paste-excel-hs')?.value || '';
+    if (!rawText.trim()) {
+        napDanhSachHSHienTaiVaoBang();
+        return;
+    }
+
+    const dsCSDL = layDanhSachHSCuaLopHienTai();
+    // Lập chỉ mục CSDL theo khóa: ma_lop + ma_hoc_sinh (và dự phòng theo ma_hoc_sinh nếu lớp trùng ngữ cảnh)
+    const mapTheoLopVaMa = new Map();
+    const mapTheoMaHS = new Map();
+
+    dsCSDL.forEach(hs => {
+        const kLop = chuanHoaKeyHS(hs.ma_lop ?? hs.lop);
+        const kMa = chuanHoaKeyHS(hs.ma_hoc_sinh ?? hs.ma_hs);
+        if (kMa) {
+            if (kLop) mapTheoLopVaMa.set(`${kLop}||${kMa}`, hs);
+            if (!mapTheoMaHS.has(kMa)) mapTheoMaHS.set(kMa, []);
+            mapTheoMaHS.get(kMa).push(hs);
+        }
+    });
+
+    const lines = rawText
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .filter(line => line.trim() !== '');
+
+    const ketQua = [];
+    let soKhop = 0;
+    let soLoi = 0;
+
+    lines.forEach((line, index) => {
+        const cols = (typeof tachDongExcelHoacCSV === 'function')
+            ? tachDongExcelHoacCSV(line)
+            : line.split('\t').map(c => c.trim());
+
+        // Bỏ qua dòng tiêu đề nếu người dùng copy cả header từ Excel
+        const col0Lower = chuanHoaKeyHS(cols[0]);
+        const col2Lower = chuanHoaKeyHS(cols[2]);
+        if (
+            index === 0 &&
+            (col0Lower === 'stt' || col2Lower.includes('mã học sinh') || col2Lower === 'ma_hoc_sinh' || col2Lower === 'mã hs')
+        ) {
+            return;
+        }
+
+        const stt = cols[0] || (ketQua.length + 1);
+        const maLopExcel = cols[1] || '';
+        const maHSExcel = cols[2] || '';
+        // cols[3] là Họ và tên trên Excel -> bỏ qua, chỉ lấy tên từ CSDL
+        const maToExcel = cols[4] || '';
+        const hoanCanhExcel = cols[5] || '';
+        const ghiChuExcel = cols[6] || '';
+
+        const kLop = chuanHoaKeyHS(maLopExcel);
+        const kMa = chuanHoaKeyHS(maHSExcel);
+
+        let hsCSDL = null;
+        let lyDoLoi = '';
+
+        if (!kMa) {
+            lyDoLoi = 'Thiếu mã HS';
+        } else if (kLop && mapTheoLopVaMa.has(`${kLop}||${kMa}`)) {
+            hsCSDL = mapTheoLopVaMa.get(`${kLop}||${kMa}`);
+        } else if (!kLop && mapTheoMaHS.has(kMa) && mapTheoMaHS.get(kMa).length === 1) {
+            hsCSDL = mapTheoMaHS.get(kMa)[0];
+        } else if (mapTheoMaHS.has(kMa)) {
+            lyDoLoi = 'Sai mã lớp';
+        } else {
+            lyDoLoi = 'Không có trong lớp';
+        }
+
+        const hopLe = Boolean(hsCSDL);
+        if (hopLe) soKhop++;
+        else soLoi++;
+
+        ketQua.push({
+            stt,
+            idCSDL: hsCSDL?.id ?? null,
+            ma_lop: hsCSDL ? String(hsCSDL.ma_lop ?? hsCSDL.lop ?? maLopExcel).trim() : maLopExcel,
+            ma_hoc_sinh: hsCSDL ? String(hsCSDL.ma_hoc_sinh ?? hsCSDL.ma_hs ?? maHSExcel).trim() : maHSExcel,
+            ho_ten_csdl: hsCSDL ? String(hsCSDL.ho_ten ?? hsCSDL.ho_va_ten ?? '').trim() : '(Không khớp CSDL)',
+            ma_to: maToExcel,
+            dien_chinh_sach: hoanCanhExcel,
+            ghi_chu: ghiChuExcel,
+            hopLe,
+            lyDoLoi
+        });
+    });
+
+    dsDongPreviewHS = ketQua;
+
+    const infoEl = document.getElementById('thong-bao-doi-chieu-hs');
+    if (infoEl) {
+        infoEl.innerHTML = `Đã đọc <b>${ketQua.length}</b> dòng: <span style="color:#15803d;">Khớp CSDL ${soKhop} HS</span>` +
+            (soLoi > 0 ? ` &bull; <span style="color:#dc2626;">Không khớp ${soLoi} dòng (sẽ bỏ qua khi lưu)</span>` : '');
+    }
+
+    renderBangPreviewHS();
+}
+
+function capNhatGiaTriDongPreview(idx, field, value) {
+    if (dsDongPreviewHS[idx]) {
+        dsDongPreviewHS[idx][field] = String(value ?? '').trim();
+    }
+}
+
+function escHtmlHS(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function renderBangPreviewHS() {
+    const tbody = document.getElementById('tbody-preview-hs-excel');
+    if (!tbody) return;
+
+    if (dsDongPreviewHS.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:14px;color:#64748b;">Chưa có dữ liệu học sinh.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = dsDongPreviewHS.map((row, idx) => {
+        const bgRow = row.hopLe ? '#ffffff' : '#fef2f2';
+        const statusHtml = row.hopLe
+            ? `<span style="color:#15803d;font-weight:700;">✓ Khớp CSDL</span>`
+            : `<span style="color:#dc2626;font-weight:700;">✕ ${escHtmlHS(row.lyDoLoi)}</span>`;
+
+        return `
+            <tr style="background:${bgRow};">
+                <td style="border:1px solid #cbd5e1;padding:5px;text-align:center;">${escHtmlHS(row.stt)}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px;text-align:center;">${escHtmlHS(row.ma_lop)}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px;font-weight:600;">${escHtmlHS(row.ma_hoc_sinh)}</td>
+                <td style="border:1px solid #cbd5e1;padding:5px;color:${row.hopLe ? '#0f172a' : '#dc2626'};">${escHtmlHS(row.ho_ten_csdl)}</td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.ma_to)}" ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'ma_to', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.dien_chinh_sach)}" ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'dien_chinh_sach', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.ghi_chu)}" ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'ghi_chu', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:5px;text-align:center;font-size:12px;">${statusHtml}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+// 2. Lưu cập nhật vào CSDL (ghi vào cột to_so)
+async function luuCapNhatDanhSachHS() {
+    const dsCanLuu = dsDongPreviewHS.filter(r => r.hopLe && r.ma_hoc_sinh);
+    if (dsCanLuu.length === 0) {
+        alert('Không có dòng học sinh hợp lệ (khớp mã HS & mã lớp) để lưu!');
+        return;
+    }
+
+    const btn = document.getElementById('btn-luu-cap-nhat-hs');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang lưu...';
+    }
+
+    try {
+        const clientSB = window.db || window.supabaseClient || window.supabase;
+        if (clientSB && typeof clientSB.from === 'function') {
+            for (const item of dsCanLuu) {
+                const payload = {
+                    to_so: item.ma_to || null,
+                    dien_chinh_sach: item.dien_chinh_sach || null,
+                    ghi_chu: item.ghi_chu || null
+                };
+
+                let query = clientSB.from('hoc_sinh').update(payload).eq('ma_hoc_sinh', item.ma_hoc_sinh);
+                if (item.ma_lop) {
+                    query = query.eq('ma_lop', item.ma_lop);
+                }
+                const { error } = await query;
+                if (error) throw error;
+            }
+        }
+
+        alert(`Đã cập nhật thành công ${dsCanLuu.length} học sinh!`);
+        dongModalCapNhatHSTUExcel();
+
+        const lopHienTai = layMaLopQuanLyDangChon() || dsCanLuu[0]?.ma_lop || '';
+        if (lopHienTai && typeof loadDanhSachHocSinhTheoLop === 'function') {
+            await loadDanhSachHocSinhTheoLop(lopHienTai);
+        }
+    } catch (err) {
+        console.error('Lỗi cập nhật danh sách HS:', err);
+        alert('Có lỗi khi lưu dữ liệu: ' + (err?.message || err));
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '💾 Lưu cập nhật vào CSDL';
+        }
+    }
+}
+
+// 3. Xuất file mẫu kèm dữ liệu cũ (đọc to_so)
+function taiMauExcelKemDuLieuCu() {
+    const dsCSDL = layDanhSachHSCuaLopHienTai();
+    if (!Array.isArray(dsCSDL) || dsCSDL.length === 0) {
+        alert('Chưa có dữ liệu học sinh của lớp hiện tại để xuất mẫu!');
+        return;
+    }
+
+    const tenLopFile = String(dsCSDL[0]?.ma_lop ?? dsCSDL[0]?.lop ?? 'Lop')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    // Nếu đã tải được thư viện XLSX thì xuất file .xlsx chia sẵn từng cột
+    if (typeof XLSX !== 'undefined') {
+        const rowsData = dsCSDL.map((hs, idx) => ({
+            'STT': idx + 1,
+            'Mã lớp': String(hs.ma_lop ?? hs.lop ?? '').trim(),
+            'Mã học sinh': String(hs.ma_hoc_sinh ?? hs.ma_hs ?? '').trim(),
+            'Họ và tên': String(hs.ho_va_ten ?? hs.ho_ten ?? '').trim(),
+            'Mã tổ': String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
+            'Chức vụ': String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
+            'Dien_chinh_sach': String(hs.dien_chinh_sach ?? hs.chinh_sach ?? '').trim(),
+            'Ghi chú': String(hs.ghi_chu ?? '').trim()
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(rowsData);
+
+        // Ép cột "Mã học sinh" (cột C) sang kiểu text ('s') để giữ nguyên số 0 đầu / mã dài
+        for (let r = 2; r <= rowsData.length + 1; r++) {
+            const cellRef = `C${r}`;
+            if (ws[cellRef]) {
+                ws[cellRef].t = 's';
+                ws[cellRef].z = '@';
+            }
+        }
+
+        // Đặt độ rộng cột dễ nhìn khi mở bằng Excel
+        ws['!cols'] = [
+            { wch: 6 },
+            { wch: 12 },
+            { wch: 18 },
+            { wch: 28 },
+            { wch: 10 },
+            { wch: 24 },
+            { wch: 28 }
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'DanhSachHS');
+        XLSX.writeFile(wb, `Mau_CapNhat_HS_${tenLopFile}.xlsx`);
+        return;
+    }
+
+    // Dự phòng nếu máy mất mạng / chưa tải được XLSX: xuất HTML-Excel (.xls) vẫn tách từng cột chuẩn
+    const headers = ['STT', 'Mã lớp', 'Mã học sinh', 'Họ và tên', 'Mã tổ', 'Hoàn cảnh đặc biệt', 'Ghi chú'];
+    const bodyRows = dsCSDL.map((hs, idx) => {
+        const vals = [
+            idx + 1,
+            String(hs.ma_lop ?? hs.lop ?? '').trim(),
+            String(hs.ma_hoc_sinh ?? hs.ma_hs ?? '').trim(),
+            String(hs.ho_va_ten ?? hs.ho_ten ?? '').trim(),
+            String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
+            String(hs.dien_chinh_sach ?? hs.chinh_sach ?? '').trim(),
+            String(hs.ghi_chu ?? '').trim()
+        ];
+        return `<tr>${vals.map((v, i) => `<td ${i === 2 ? 'style="mso-number-format:\\@;"' : ''}>${escHtmlHS(v)}</td>`).join('')}</tr>`;
+    }).join('');
+
+    const htmlTable = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head><meta charset="utf-8"></head>
+        <body>
+            <table border="1">
+                <thead><tr>${headers.map(h => `<th>${escHtmlHS(h)}</th>`).join('')}</tr></thead>
+                <tbody>${bodyRows}</tbody>
+            </table>
+        </body>
+        </html>`;
+
+    const blob = new Blob(['\uFEFF' + htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Mau_CapNhat_HS_${tenLopFile}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
     </script>
 </body>
 </html>
