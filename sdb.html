@@ -6943,6 +6943,7 @@ function renderDauTichThongKe(daDat, themDauTich) {
         ? `<span style="color:#15803d;font-weight:700;font-size:14px;">✓</span>`
         : `<span style="color:#94a3b8;">—</span>`;
 }
+
 async function moThongKeSoDauBai() {
     const danhSachNguon = layDuLieuHienTaiDeThongKe();
     if (!Array.isArray(danhSachNguon) || danhSachNguon.length === 0) {
@@ -6990,6 +6991,16 @@ async function moThongKeSoDauBai() {
     }
 
     const dsKHTuan = layDuLieuKeHoachTuanTK();
+    console.log('[DEBUG TKB count]', Array.isArray(dsTKB) ? dsTKB.length : 0);
+console.log('[DEBUG Users count]', Array.isArray(dsUsers) ? dsUsers.length : 0);
+console.log(
+  '[DEBUG TKB Huong]',
+  (dsTKB || []).filter(r =>
+    String(r.ten_tkb || r.giao_vien || '').toLowerCase().includes('hương') ||
+    String(r.ma_nhan_su || '').toLowerCase().includes('huong')
+  )
+);
+
     const coBangTKB = Array.isArray(dsTKB) && dsTKB.length > 0;
     const coBangKHTuan = Array.isArray(dsKHTuan) && dsKHTuan.length > 0;
 
@@ -7063,26 +7074,6 @@ async function moThongKeSoDauBai() {
         return String(raw || '').trim();
     };
 
-    const layTenTrucTiepTuRow = (row) => {
-        if (!row || typeof row !== 'object') return '';
-        const raw =
-            row.ten_nhan_su ??
-            row.tenNhanSu ??
-            row.ho_ten ??
-            row.hoTen ??
-            row.ho_va_ten ??
-            row.full_name ??
-            row.fullName ??
-            row.ten_giao_vien ??
-            row.tenGiaoVien ??
-            row.giao_vien ??
-            row.ten_tkb ??
-            row.tenTKB ??
-            row.ten ??
-            '';
-        return String(raw || '').trim();
-    };
-
     const demTietTuCotTiet = (tRow) => {
         const rawTiet = String(tRow.tiet ?? tRow.so_tiet ?? tRow.tiet_hoc ?? '').trim();
         if (rawTiet) {
@@ -7137,388 +7128,283 @@ async function moThongKeSoDauBai() {
         return { lopGoc, kLop: k };
     };
 
-    // 1. Ánh xạ ma_nhan_su <-> tên qua bảng users (cầu nối giữa ke_hoach_tuan và ten_tkb của thoi_khoa_bieu)
-    const maToTenMap = new Map();
-    const tenToMaMap = new Map();
-
-    const ganAnhXaMaTen = (maRaw, tenRaw) => {
-        const maStr = String(maRaw ?? '').trim();
-        const maLower = chuanHoaMaTK(maStr);
-        const tenStr = String(tenRaw ?? '').trim();
-        if (maStr && tenStr) {
-            if (!maToTenMap.has(maStr)) maToTenMap.set(maStr, tenStr);
-            if (!maToTenMap.has(maLower)) maToTenMap.set(maLower, tenStr);
-        }
-        const kTen = chuanHoaKhoaSoSanhTK(tenStr);
-        if (kTen && maStr) {
-            if (!tenToMaMap.has(kTen)) tenToMaMap.set(kTen, new Set());
-            tenToMaMap.get(kTen).add(maStr);
-            tenToMaMap.get(kTen).add(maLower);
-        }
-    };
+    // BƯỚC 2: Xây dựng bảng tra cứu chuẩn từ bảng users (ma_nhan_su / tên / ten_tkb -> 1 danh tính chuẩn)
+    const userByMaLower = new Map();
+    const userByTenKey = new Map();
+    const allUserProfiles = [];
 
     (Array.isArray(dsUsers) ? dsUsers : []).forEach(u => {
         const dsMaU = layDanhSachMaGVTuRow(u);
         const dsTenU = layCacTenCoTheCo(u);
-        const tenChinh = layHoTenDayDuTuUser(u) || dsTenU[0] || '';
+        const hoTenChuan = layHoTenDayDuTuUser(u) || dsTenU[0] || dsMaU[0] || '';
+        const maChuan = dsMaU[0] || '';
+        const canonKey = maChuan ? `ma:${chuanHoaMaTK(maChuan)}` : `ten:${chuanHoaKhoaSoSanhTK(hoTenChuan)}`;
+
+        const profile = {
+            canonKey,
+            maNhanSu: maChuan,
+            hoTen: hoTenChuan || maChuan
+        };
+        allUserProfiles.push(profile);
+
         dsMaU.forEach(m => {
-            if (tenChinh) ganAnhXaMaTen(m, tenChinh);
-            dsTenU.forEach(t => ganAnhXaMaTen(m, t));
+            const ml = chuanHoaMaTK(m);
+            if (ml && !userByMaLower.has(ml)) userByMaLower.set(ml, profile);
+        });
+        [hoTenChuan, ...dsTenU].filter(Boolean).forEach(t => {
+            const kt = chuanHoaKhoaSoSanhTK(t);
+            if (kt && !userByTenKey.has(kt)) userByTenKey.set(kt, profile);
         });
     });
 
-    (Array.isArray(dsKHTuan) ? dsKHTuan : []).forEach(kh => {
-        const dsMaKH = layDanhSachMaGVTuRow(kh);
-        const dsTenKH = layCacTenCoTheCo(kh);
-        dsMaKH.forEach(m => dsTenKH.forEach(t => ganAnhXaMaTen(m, t)));
-    });
-
-    const layDanhSachMaGVChoTen = (tenGV) => {
-        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
-        if (!kTen) return [];
-        const kq = new Set();
-        if (tenToMaMap.has(kTen)) {
-            tenToMaMap.get(kTen).forEach(m => kq.add(m));
-        }
-        tenToMaMap.forEach((setMa, kUserTen) => {
-            if (kUserTen && (kTen.includes(kUserTen) || kUserTen.includes(kTen))) {
-                setMa.forEach(m => kq.add(m));
-            }
-        });
-        return Array.from(kq);
-    };
-
-    const giaiQuyetTenGVTuRow = (row) => {
+    const giaiQuyetGVChuan = (row) => {
         const dsMa = layDanhSachMaGVTuRow(row);
         for (const ma of dsMa) {
-            if (maToTenMap.has(ma)) return maToTenMap.get(ma);
-            const maLower = chuanHoaMaTK(ma);
-            if (maToTenMap.has(maLower)) return maToTenMap.get(maLower);
+            const ml = chuanHoaMaTK(ma);
+            if (ml && userByMaLower.has(ml)) return userByMaLower.get(ml);
         }
 
         const dsTen = layCacTenCoTheCo(row);
-        for (const tenTrucTiep of dsTen) {
-            const kTen = chuanHoaKhoaSoSanhTK(tenTrucTiep);
-            if (kTen && tenToMaMap.has(kTen)) {
-                for (const ma of tenToMaMap.get(kTen)) {
-                    if (maToTenMap.has(ma)) return maToTenMap.get(ma);
-                }
-            }
-            return tenTrucTiep;
+        for (const ten of dsTen) {
+            const kt = chuanHoaKhoaSoSanhTK(ten);
+            if (kt && userByTenKey.has(kt)) return userByTenKey.get(kt);
         }
 
-        const maGV = layMaGVTuRow(row);
-        if (maGV) return maGV;
-        return layTenGVTK(row);
-    };
-
-    const layDanhSachKeyGVTraCuu = (tenGV) => {
-        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
-        const dsMa = new Set(layDanhSachMaGVChoTen(tenGV));
-        if (tenGV) {
-            const rawStr = String(tenGV).trim();
-            const mapped = maToTenMap.get(rawStr) || maToTenMap.get(chuanHoaMaTK(rawStr));
-            if (mapped) {
-                const kMapped = chuanHoaKhoaSoSanhTK(mapped);
-                const res = [];
-                if (kMapped) res.push(`ten:${kMapped}`);
-                res.push(`ma:${rawStr}`);
-                res.push(`ma:${chuanHoaMaTK(rawStr)}`);
-                return Array.from(new Set(res));
-            }
-        }
-        const res = [];
-        if (kTen) res.push(`ten:${kTen}`);
-        dsMa.forEach(m => {
-            res.push(`ma:${m}`);
-            res.push(`ma:${chuanHoaMaTK(m)}`);
-        });
-        return Array.from(new Set(res));
-    };
-
-    // 2. Gom dữ liệu thoi_khoa_bieu (dựa vào ten_tkb -> đối chiếu mã nhân sự qua users)
-    const tkbTheoTuanMap = new Map();
-    const tkbDuPhongGVLopMap = new Map();
-    const kLopChuaRo = chuanHoaKhoaSoSanhTK('Chưa rõ lớp');
-
-    const layDanhSachTuanCuaTKBRow = (tRow, soTKBArr) => {
-        const setTuan = new Set();
-        soTKBArr.forEach(s => {
-            const tSau = layTuanSauDauCach(s);
-            const tSo = laySoTuChuoiTK(s);
-            if (tSau) setTuan.add(tSau);
-            if (tSo) setTuan.add(tSo);
-        });
-        const tCot = laySoTuChuoiTK(tRow.tuan ?? tRow.tuan_hoc ?? '');
-        if (tCot) setTuan.add(tCot);
-        return Array.from(setTuan);
-    };
-
-    const ghiVaoTKBMap = (tuanKey, soTKBArr, gvKeys, kLop, lopGocRaw, thuChuan, tietCong) => {
-        if (!tkbTheoTuanMap.has(tuanKey)) {
-            tkbTheoTuanMap.set(tuanKey, {
-                soTKBSet: new Set(),
-                byGVLP: new Map(),
-                byGV: new Map()
+        // Khớp tên ngắn (ví dụ TKB ghi "Hương" -> khớp "Nguyễn Thị Thanh Hương" trong users)
+        for (const ten of dsTen) {
+            const kt = chuanHoaKhoaSoSanhTK(ten);
+            if (!kt) continue;
+            const matched = allUserProfiles.filter(p => {
+                const pKey = chuanHoaKhoaSoSanhTK(p.hoTen);
+                const words = pKey.split(/\s+/).filter(Boolean);
+                const tenChinh = words[words.length - 1] || '';
+                return pKey.includes(kt) || kt === tenChinh;
             });
+            if (matched.length === 1) return matched[0];
         }
-        const tObj = tkbTheoTuanMap.get(tuanKey);
-        soTKBArr.forEach(s => tObj.soTKBSet.add(s));
 
-        gvKeys.forEach(gk => {
-            const kGL = `${gk}||${kLop}`;
-            if (!tObj.byGVLP.has(kGL)) {
-                tObj.byGVLP.set(kGL, { soTiet: 0, thuSet: new Set(), lopSet: new Set() });
-            }
-            const glObj = tObj.byGVLP.get(kGL);
-            glObj.soTiet += tietCong;
-            if (thuChuan) glObj.thuSet.add(thuChuan);
-            if (lopGocRaw && lopGocRaw !== 'Chưa rõ lớp') glObj.lopSet.add(lopGocRaw);
-
-            if (!tObj.byGV.has(gk)) {
-                tObj.byGV.set(gk, { soTiet: 0, lopSet: new Set(), thuSet: new Set(), lopThuTietMap: new Map() });
-            }
-            const gObj = tObj.byGV.get(gk);
-            gObj.soTiet += tietCong;
-            if (lopGocRaw && lopGocRaw !== 'Chưa rõ lớp') {
-                gObj.lopSet.add(lopGocRaw);
-                if (!gObj.lopThuTietMap.has(kLop)) {
-                    gObj.lopThuTietMap.set(kLop, { lop: lopGocRaw, thuSet: new Set(), soTiet: 0 });
-                }
-                const ltt = gObj.lopThuTietMap.get(kLop);
-                ltt.soTiet += tietCong;
-                if (thuChuan) ltt.thuSet.add(thuChuan);
-            }
-            if (thuChuan) gObj.thuSet.add(thuChuan);
-        });
+        const fallbackMa = dsMa[0] || '';
+        const fallbackTen = dsTen[0] || fallbackMa || layTenGVTK(row) || 'Chưa rõ GV';
+        return {
+            canonKey: fallbackMa ? `ma:${chuanHoaMaTK(fallbackMa)}` : `ten:${chuanHoaKhoaSoSanhTK(fallbackTen)}`,
+            maNhanSu: fallbackMa,
+            hoTen: fallbackTen
+        };
     };
 
-    dsTKB.forEach(tRow => {
-        const soTKBArr = tachSoTKBArr(tRow);
-        const tenTKBRaw = String(tRow.ten_tkb ?? tRow.tenTKB ?? '').trim();
-        const tenTKB = giaiQuyetTenGVTuRow(tRow);
-        const maGV = layMaGVTuRow(tRow);
-        const kTenTKB = chuanHoaKhoaSoSanhTK(tenTKB);
-        const kTenTKBRaw = chuanHoaKhoaSoSanhTK(tenTKBRaw);
-        const { lopGoc: lopGocRaw, kLop } = layKhoaLopChuan(tRow);
-        const tietCong = demTietTuCotTiet(tRow);
-        const thuChuan = chuanHoaThuTK(tRow.thu || tRow.ngay_thu || tRow.thu_hoc || '');
+    const giaiQuyetTenGVTuRow = (row) => giaiQuyetGVChuan(row).hoTen;
 
-        if (!kLop || kLop === kLopChuaRo) return;
+    // BƯỚC 3: Gom TKB theo từng tuần/số TKB + danh tính GV chuẩn + lớp (không cộng gộp chéo nhiều tuần/TKB)
+    // Gom TKB theo từng tuần chuẩn + danh tính GV + lớp
+const tkbTheoTuanChuanMap = new Map();
+const kLopChuaRo = chuanHoaKhoaSoSanhTK('Chưa rõ lớp');
 
-        const gvKeys = new Set();
-        if (kTenTKB) gvKeys.add(`ten:${kTenTKB}`);
-        if (kTenTKBRaw) gvKeys.add(`ten:${kTenTKBRaw}`);
-        if (maGV) {
-            gvKeys.add(`ma:${maGV}`);
-            gvKeys.add(`ma:${chuanHoaMaTK(maGV)}`);
+const layMaLopNgan = (kLop) => {
+    const s = String(kLop || '').trim().toLowerCase();
+    const m = s.match(/^(\d+[a-z0-9đ]+)/i);
+    return m ? m[1] : s;
+};
+
+const layTenChinhGV = (ten) => {
+    const words = chuanHoaKhoaSoSanhTK(ten).split(/\s+/).filter(Boolean);
+    return words.length > 0 ? words[words.length - 1] : '';
+};
+
+const layDanhSachTuanCuaTKBRow = (tRow, soTKBArr) => {
+    const setTuan = new Set();
+    soTKBArr.forEach(s => {
+        const tSau = layTuanSauDauCach(s);
+        const tSo = laySoTuChuoiTK(s);
+        if (tSau) setTuan.add(tSau);
+        if (tSo) setTuan.add(tSo);
+    });
+    const tCotSau = layTuanSauDauCach(tRow.tuan ?? tRow.tuan_hoc ?? '');
+    const tCotSo = laySoTuChuoiTK(tRow.tuan ?? tRow.tuan_hoc ?? '');
+    if (tCotSau) setTuan.add(tCotSau);
+    if (tCotSo) setTuan.add(tCotSo);
+    return Array.from(setTuan);
+};
+
+dsTKB.forEach(tRow => {
+    const soTKBArr = tachSoTKBArr(tRow);
+    const gvInfo = giaiQuyetGVChuan(tRow);
+    const { lopGoc: lopGocRaw, kLop } = layKhoaLopChuan(tRow);
+    const tietCong = demTietTuCotTiet(tRow);
+    const thuChuan = chuanHoaThuTK(tRow.thu || tRow.ngay_thu || tRow.thu_hoc || '');
+
+    if (!kLop || kLop === kLopChuaRo) return;
+
+    const dsTuanTKB = layDanhSachTuanCuaTKBRow(tRow, soTKBArr);
+    if (dsTuanTKB.length === 0) return;
+
+    const rawTenTKB = String(tRow.ten_tkb ?? tRow.tenTKB ?? tRow.giao_vien ?? gvInfo.hoTen ?? '').trim();
+    const rawMaTKB = String(tRow.ma_nhan_su ?? tRow.maNhanSu ?? gvInfo.maNhanSu ?? '').trim();
+
+    dsTuanTKB.forEach(tKey => {
+        if (!tkbTheoTuanChuanMap.has(tKey)) {
+            tkbTheoTuanChuanMap.set(tKey, []);
         }
-        [tenTKBRaw, tenTKB].filter(Boolean).forEach(tName => {
-            layDanhSachMaGVChoTen(tName).forEach(m => {
-                gvKeys.add(`ma:${m}`);
-                gvKeys.add(`ma:${chuanHoaMaTK(m)}`);
-            });
+        tkbTheoTuanChuanMap.get(tKey).push({
+            canonKey: gvInfo.canonKey,
+            maNhanSu: rawMaTKB || gvInfo.maNhanSu || '',
+            hoTen: gvInfo.hoTen || '',
+            tenTKB: rawTenTKB,
+            tenChinh: layTenChinhGV(rawTenTKB || gvInfo.hoTen),
+            kLop,
+            lopNgan: layMaLopNgan(kLop),
+            lopGoc: lopGocRaw,
+            soTiet: tietCong,
+            thuChuan,
+            soTKBArr
         });
-        if (maGV && (maToTenMap.has(maGV) || maToTenMap.has(chuanHoaMaTK(maGV)))) {
-            const tenMapped = maToTenMap.get(maGV) || maToTenMap.get(chuanHoaMaTK(maGV));
-            gvKeys.add(`ten:${chuanHoaKhoaSoSanhTK(tenMapped)}`);
-        }
+    });
+});
 
-        const dsTuanTKB = layDanhSachTuanCuaTKBRow(tRow, soTKBArr);
-        const tuanTargets = dsTuanTKB.length > 0 ? dsTuanTKB : ['__ALL__'];
-        tuanTargets.forEach(tuanCuaTKB => {
-            ghiVaoTKBMap(tuanCuaTKB, soTKBArr, gvKeys, kLop, lopGocRaw, thuChuan, tietCong);
-        });
-        ghiVaoTKBMap('__ALL__', soTKBArr, gvKeys, kLop, lopGocRaw, thuChuan, tietCong);
+const layTKBChuanTheoTuanGVLop = (tuanSo, gvObjOrInfo, tenLop, kLopCanTim) => {
+    const keyTuan = layTuanSauDauCach(tuanSo) || laySoTuChuoiTK(tuanSo);
+    const { kLop: kLopFallback } = layKhoaLopChuan(tenLop);
+    const targetKLop = kLopCanTim || kLopFallback;
+    if (!keyTuan || !targetKLop) return null;
 
-        const keyDP = `${kTenTKB || kTenTKBRaw}||${kLop}`;
-        if (keyDP !== `||${kLop}`) {
-            if (!tkbDuPhongGVLopMap.has(keyDP)) {
-                tkbDuPhongGVLopMap.set(keyDP, []);
-            }
-            tkbDuPhongGVLopMap.get(keyDP).push({ soTKB: soTKBArr[0] || '', soTiet: tietCong });
+    const rowsTuan = tkbTheoTuanChuanMap.get(keyTuan);
+    if (!Array.isArray(rowsTuan) || rowsTuan.length === 0) return null;
+
+    const gvInfo = gvObjOrInfo?.gvInfo || gvObjOrInfo || {};
+    const targetCanon = String(gvInfo.canonKey || '').trim().toLowerCase();
+    const targetMa = chuanHoaMaTK(gvObjOrInfo?.maNhanSu || gvInfo.maNhanSu || '');
+    const targetTen = String(gvObjOrInfo?.giaoVien || gvInfo.hoTen || '').trim();
+    const targetTenKey = chuanHoaKhoaSoSanhTK(targetTen);
+    const targetTenChinh = layTenChinhGV(targetTen);
+    const targetLopNgan = layMaLopNgan(targetKLop);
+
+    // Tìm các profile trong users khớp tên/mã để lấy đủ tên/mã biến thể
+    const dsTenKhac = new Set();
+    const dsMaKhac = new Set();
+    if (targetTenKey) dsTenKhac.add(targetTenKey);
+    if (targetMa) dsMaKhac.add(targetMa);
+
+    allUserProfiles.forEach(p => {
+        const pTenKey = chuanHoaKhoaSoSanhTK(p.hoTen);
+        const pMa = chuanHoaMaTK(p.maNhanSu);
+        const pTenChinh = layTenChinhGV(p.hoTen);
+        if (
+            (targetMa && pMa === targetMa) ||
+            (targetTenKey && pTenKey && (pTenKey === targetTenKey || pTenKey.includes(targetTenKey) || targetTenKey.includes(pTenKey))) ||
+            (targetTenChinh && pTenChinh && targetTenChinh === pTenChinh && pTenKey.includes(targetTenChinh))
+        ) {
+            if (pTenKey) dsTenKhac.add(pTenKey);
+            if (pMa) dsMaKhac.add(pMa);
         }
     });
 
-    const laySTKBThamKhaoGVLop = (tenGV, tenLop) => {
-        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
-        const { kLop } = layKhoaLopChuan(tenLop);
-        if (!kTen || !kLop) return null;
-        const keyDP = `${kTen}||${kLop}`;
-        const list = tkbDuPhongGVLopMap.get(keyDP);
-        if (Array.isArray(list) && list.length > 0) {
-            const sumTiet = list.reduce((acc, x) => acc + (x.soTiet || 0), 0);
-            if (sumTiet > 0) return sumTiet;
-        }
-        return null;
-    };
+    const matchedRows = rowsTuan.filter(r => {
+        // 1. Khớp lớp (ưu tiên khớp kLop, hoặc khớp mã lớp đầu như 12a5 / 12d5 / 11su)
+        const lopKhop = r.kLop === targetKLop || (targetLopNgan && r.lopNgan === targetLopNgan);
+        if (!lopKhop) return false;
 
-    // 3. Gom ke_hoach_tuan theo tuan + ma_nhan_su/GV + lớp
-    const khTuanMap = new Map();
+        // 2. Khớp GV
+        const rCanon = String(r.canonKey || '').trim().toLowerCase();
+        const rMa = chuanHoaMaTK(r.maNhanSu);
+        const rTenKey = chuanHoaKhoaSoSanhTK(r.tenTKB || r.hoTen);
 
-    const damBaoKHTuanEntry = (key) => {
-        if (!khTuanMap.has(key)) {
-            khTuanMap.set(key, {
-                soTKBSet: new Set(),
-                soTiet: 0,
-                lopSet: new Set(),
-                thuSet: new Set(),
-                lopThuTietMap: new Map(),
-                coBanGhiKH: false
-            });
-        }
-        return khTuanMap.get(key);
-    };
+        if (targetCanon && rCanon === targetCanon) return true;
+        if (targetMa && rMa && rMa === targetMa) return true;
+        if (rMa && dsMaKhac.has(rMa)) return true;
+        if (rTenKey && dsTenKhac.has(rTenKey)) return true;
+        if (targetTenChinh && r.tenChinh && r.tenChinh === targetTenChinh && rTenKey === targetTenChinh) return true;
+
+        return false;
+    });
+
+    if (matchedRows.length === 0) return null;
+
+    let soTiet = 0;
+    const thuSet = new Set();
+    const lopSet = new Set();
+    const soTKBSet = new Set();
+
+    matchedRows.forEach(r => {
+        soTiet += (r.soTiet || 0);
+        if (r.thuChuan) thuSet.add(r.thuChuan);
+        if (r.lopGoc) lopSet.add(r.lopGoc);
+        (r.soTKBArr || []).forEach(s => soTKBSet.add(s));
+    });
+
+    return { soTiet, thuSet, lopSet, soTKBSet };
+};
 
     dsKHTuan.forEach(khRow => {
-        const tKey = laySoTuChuoiTK(khRow.tuan ?? khRow.tuan_hoc ?? '') || String(khRow.tuan ?? khRow.tuan_hoc ?? '').trim();
+        const tKey = layTuanSauDauCach(khRow.tuan ?? khRow.tuan_hoc ?? '') || laySoTuChuoiTK(khRow.tuan ?? khRow.tuan_hoc ?? '');
         const soTKBArr = tachSoTKBArr(khRow);
         if (!tKey) return;
 
-        const maGV = layMaGVTuRow(khRow);
-        const tenGV = giaiQuyetTenGVTuRow(khRow);
+        const gvInfo = giaiQuyetGVChuan(khRow);
         const { lopGoc: lopGocRaw, kLop } = layKhoaLopChuan(khRow);
         const thuChuan = chuanHoaThuTK(khRow.thu || khRow.ngay_thu || khRow.thu_hoc || '');
-        const hasExplicitTiet = (khRow.so_tiet !== undefined && khRow.so_tiet !== null && String(khRow.so_tiet).trim() !== '') ||
+        const hasExplicitTiet =
+            (khRow.so_tiet !== undefined && khRow.so_tiet !== null && String(khRow.so_tiet).trim() !== '') ||
             (khRow.tiet !== undefined && khRow.tiet !== null && String(khRow.tiet).trim() !== '') ||
             (khRow.so_tiet_ke_hoach !== undefined && khRow.so_tiet_ke_hoach !== null && String(khRow.so_tiet_ke_hoach).trim() !== '');
         const tietKH = hasExplicitTiet ? (laySoTietKeHoachDongTK(khRow) || demSoTietBanGhiTK(khRow)) : 0;
 
-        const keys = new Set();
-        if (maGV) keys.add(`ma:${maGV}`);
-        if (tenGV) keys.add(`ten:${chuanHoaKhoaSoSanhTK(tenGV)}`);
-
-        keys.forEach(kGV => {
-            const entryLop = damBaoKHTuanEntry(`${tKey}||${kGV}||${kLop}`);
-            entryLop.coBanGhiKH = true;
-            soTKBArr.forEach(s => entryLop.soTKBSet.add(s));
-            entryLop.soTiet += tietKH;
-            if (lopGocRaw && lopGocRaw !== 'Chưa rõ lớp') {
-                entryLop.lopSet.add(lopGocRaw);
-                if (!entryLop.lopThuTietMap.has(kLop)) {
-                    entryLop.lopThuTietMap.set(kLop, { lop: lopGocRaw, thuSet: new Set(), soTiet: 0 });
-                }
-                const ltt = entryLop.lopThuTietMap.get(kLop);
-                ltt.soTiet += tietKH;
-                if (thuChuan) ltt.thuSet.add(thuChuan);
+        const entryLop = damBaoKHTuanEntry(`${tKey}||${gvInfo.canonKey}||${kLop}`);
+        entryLop.coBanGhiKH = true;
+        soTKBArr.forEach(s => entryLop.soTKBSet.add(s));
+        entryLop.soTiet += tietKH;
+        if (lopGocRaw && lopGocRaw !== 'Chưa rõ lớp') {
+            entryLop.lopSet.add(lopGocRaw);
+            if (!entryLop.lopThuTietMap.has(kLop)) {
+                entryLop.lopThuTietMap.set(kLop, { lop: lopGocRaw, thuSet: new Set(), soTiet: 0 });
             }
-            if (thuChuan) entryLop.thuSet.add(thuChuan);
-
-            const entryAll = damBaoKHTuanEntry(`${tKey}||${kGV}||*`);
-            entryAll.coBanGhiKH = true;
-            soTKBArr.forEach(s => entryAll.soTKBSet.add(s));
-            entryAll.soTiet += tietKH;
-            if (lopGocRaw && lopGocRaw !== 'Chưa rõ lớp') {
-                entryAll.lopSet.add(lopGocRaw);
-                if (!entryAll.lopThuTietMap.has(kLop)) {
-                    entryAll.lopThuTietMap.set(kLop, { lop: lopGocRaw, thuSet: new Set(), soTiet: 0 });
-                }
-                const lttAll = entryAll.lopThuTietMap.get(kLop);
-                lttAll.soTiet += tietKH;
-                if (thuChuan) lttAll.thuSet.add(thuChuan);
-            }
-            if (thuChuan) entryAll.thuSet.add(thuChuan);
-        });
+            const ltt = entryLop.lopThuTietMap.get(kLop);
+            ltt.soTiet += tietKH;
+            if (thuChuan) ltt.thuSet.add(thuChuan);
+        }
+        if (thuChuan) entryLop.thuSet.add(thuChuan);
     });
 
-    const layKHTuanChoLop = (tKey, tenGV, tenLop) => {
-        const { kLop } = layKhoaLopChuan(tenLop);
-        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
-        const dsMa = layDanhSachMaGVChoTen(tenGV);
-
-        const candidateKeys = [
-            `${tKey}||ten:${kTen}||${kLop}`,
-            ...dsMa.map(m => `${tKey}||ma:${m}||${kLop}`),
-            `${tKey}||ten:${kTen}||*`,
-            ...dsMa.map(m => `${tKey}||ma:${m}||*`)
-        ];
-
-        const soTKBSet = new Set();
-        let soTiet = 0;
-        const lopSet = new Set();
-        const thuSet = new Set();
-        const lopThuTietMap = new Map();
-        let coBanGhiKH = false;
-
-        for (const ck of candidateKeys) {
-            if (khTuanMap.has(ck)) {
-                const e = khTuanMap.get(ck);
-                coBanGhiKH = coBanGhiKH || e.coBanGhiKH;
-                e.soTKBSet.forEach(s => soTKBSet.add(s));
-                if (e.soTiet > 0) soTiet = Math.max(soTiet, e.soTiet);
-                e.lopSet.forEach(lp => lopSet.add(lp));
-                e.thuSet.forEach(th => thuSet.add(th));
-                e.lopThuTietMap.forEach((v, k) => {
-                    if (!lopThuTietMap.has(k)) lopThuTietMap.set(k, { lop: v.lop, thuSet: new Set(), soTiet: 0 });
-                    const target = lopThuTietMap.get(k);
-                    target.soTiet = Math.max(target.soTiet, v.soTiet || 0);
-                    v.thuSet.forEach(th => target.thuSet.add(th));
-                });
-                if (soTKBSet.size > 0 || soTiet > 0 || lopThuTietMap.size > 0) break;
-            }
-        }
-
-        return {
-            soTKBArr: Array.from(soTKBSet),
-            soTiet,
-            lopArr: Array.from(lopSet),
-            thuArr: Array.from(thuSet),
-            lopThuTietMap,
-            coBanGhiKH
-        };
-    };
-
-    const layTongTKBTheoTuanVaGV = (tuanSo, tenGV) => {
-        const keyTuan = layTuanSauDauCach(tuanSo) || laySoTuChuoiTK(tuanSo);
-        const tObj = tkbTheoTuanMap.get(keyTuan) || tkbTheoTuanMap.get('__ALL__');
-        if (!tObj) return null;
-
-        const gvKeys = layDanhSachKeyGVTraCuu(tenGV);
-        for (const gk of gvKeys) {
-            if (tObj.byGV.has(gk)) return tObj.byGV.get(gk);
-        }
-        return null;
-    };
-
-    const timKiemLopTrongTKB = (tuanSo, tenGV, tenLop, kLopCanTim) => {
-        const keyTuan = layTuanSauDauCach(tuanSo) || laySoTuChuoiTK(tuanSo);
-        const tObj = tkbTheoTuanMap.get(keyTuan) || tkbTheoTuanMap.get('__ALL__');
-        if (!tObj) return null;
-
-        const gvKeys = layDanhSachKeyGVTraCuu(tenGV);
+    const layKHTuanChoLop = (tKey, gvInfo, tenLop, kLopCanTim) => {
+        const keyTuan = layTuanSauDauCach(tKey) || laySoTuChuoiTK(tKey);
         const { kLop: kLopFallback } = layKhoaLopChuan(tenLop);
         const targetKLop = kLopCanTim || kLopFallback;
-        if (!targetKLop) return null;
+        const e = khTuanMap.get(`${keyTuan}||${gvInfo.canonKey}||${targetKLop}`);
 
-        for (const gk of gvKeys) {
-            const directKey = `${gk}||${targetKLop}`;
-            if (tObj.byGVLP.has(directKey)) {
-                return tObj.byGVLP.get(directKey);
-            }
+        if (!e) {
+            return {
+                soTKBArr: [],
+                soTiet: 0,
+                lopArr: [],
+                thuArr: [],
+                lopThuTietMap: new Map(),
+                coBanGhiKH: false
+            };
         }
 
-        const kTen = chuanHoaKhoaSoSanhTK(tenGV);
-        if (kTen) {
-            for (const [kGL, val] of tObj.byGVLP.entries()) {
-                const [prefixKey, kLopEntry] = kGL.split('||');
-                if (kLopEntry === targetKLop && prefixKey && (prefixKey.endsWith(`:${kTen}`) || prefixKey.includes(kTen))) {
-                    return val;
-                }
-            }
-        }
+        const lopThuTietMap = new Map();
+        e.lopThuTietMap.forEach((v, k) => {
+            lopThuTietMap.set(k, { lop: v.lop, thuSet: new Set(v.thuSet), soTiet: v.soTiet || 0 });
+        });
 
-        return null;
+        return {
+            soTKBArr: Array.from(e.soTKBSet),
+            soTiet: e.soTiet,
+            lopArr: Array.from(e.lopSet),
+            thuArr: Array.from(e.thuSet),
+            lopThuTietMap,
+            coBanGhiKH: e.coBanGhiKH
+        };
     };
 
     // 4. Gom dữ liệu sổ đầu bài theo Giáo viên -> Lớp -> Tuần
     const gvMap = new Map();
 
-    const damBaoGV = (tenGV, maNS = '') => {
-        const tenChuan = String(tenGV || '').trim() || 'Chưa rõ GV';
-        const maChuan = String(maNS || '').trim();
+    const damBaoGV = (gvInfo, monFallback = '') => {
+        const tenChuan = String(gvInfo?.hoTen || '').trim() || 'Chưa rõ GV';
+        const maChuan = String(gvInfo?.maNhanSu || '').trim();
         const keyGV = `${tenChuan}||${maChuan.toLowerCase()}`;
         if (!gvMap.has(keyGV)) {
             gvMap.set(keyGV, {
+                gvInfo,
                 giaoVien: tenChuan,
                 maNhanSu: maChuan,
                 monSet: new Set(),
@@ -7531,6 +7417,7 @@ async function moThongKeSoDauBai() {
                 coCanhBao: false
             });
         }
+        if (monFallback) gvMap.get(keyGV).monSet.add(monFallback);
         return gvMap.get(keyGV);
     };
 
@@ -7620,8 +7507,7 @@ async function moThongKeSoDauBai() {
     };
 
     danhSachNguon.forEach(row => {
-        const tenGV = giaiQuyetTenGVTuRow(row);
-        const maNS = layMaGVTuRow(row);
+        const gvInfo = giaiQuyetGVChuan(row);
         const monDay = chuanHoaMonTK(row);
         const tenLop = layLopDayTK(row);
         const soTiet = demSoTietBanGhiTK(row);
@@ -7633,11 +7519,7 @@ async function moThongKeSoDauBai() {
         const tuanVal = row.tuan || row.tuan_hoc || 'Chung';
         const soTKBArrRow = tachSoTKBArr(row);
 
-        const gvObj = damBaoGV(tenGV, maNS);
-        if (gvObj && gvObj.monSet && monDay) {
-            gvObj.monSet.add(monDay);
-        }
-
+        const gvObj = damBaoGV(gvInfo, monDay);
         const lopObj = damBaoLop(gvObj, tenLop);
         lopObj.daDay += soTiet;
 
@@ -7719,7 +7601,7 @@ async function moThongKeSoDauBai() {
         return `${lopStr} (${thuStr}) | Tổng: ${tongTietFallback || 0} tiết`;
     };
 
-    // 5. Tính tổng tiết TKB theo từng lớp, tổng gộp tất cả các lớp của GV & đối chiếu vi phạm
+    // BƯỚC 4: Thống kê theo từng lớp và đối chiếu số tiết + thứ đúng theo tuần
     gvMap.forEach(gvObj => {
         let tongHopTatCaLopCuaGV = 0;
 
@@ -7727,7 +7609,6 @@ async function moThongKeSoDauBai() {
             let tongTietTKBCuaLop = 0;
             const tuanSorted = Array.from(l.tuanMap.values()).sort((a, b) => soSanhTuanTK(a.tuan, b.tuan));
             const { lopGoc: lopGocChuan, kLop: kLopGocChuan } = layKhoaLopChuan(l.lop);
-            const sTKBThamKhao = laySTKBThamKhaoGVLop(gvObj.giaoVien, l.lop);
 
             tuanSorted.forEach(tt => {
                 const tKey = String(tt.tuan || '').trim();
@@ -7739,7 +7620,7 @@ async function moThongKeSoDauBai() {
                 const dayLopGocArr = Array.from(new Set(Array.from(tt.dayLopSet).map(x => layKhoaLopChuan(x).lopGoc)));
 
                 const khTuanInfo = coBangKHTuan
-                    ? layKHTuanChoLop(tKey, gvObj.giaoVien, l.lop)
+                    ? layKHTuanChoLop(soTuanChuan || tKey, gvObj.gvInfo, l.lop, kLopGocChuan)
                     : { soTKBArr: [], soTiet: 0, lopArr: [], thuArr: [], lopThuTietMap: new Map(), coBanGhiKH: false };
 
                 const soTKBKHTuanArr = khTuanInfo.soTKBArr;
@@ -7750,81 +7631,41 @@ async function moThongKeSoDauBai() {
                     : [];
                 const saiSoTKBTheoTuan = soTKBDangApDungArr.length > 0 && soTKBKhongKhopTuan.length > 0;
 
-                const danhSachTuanTKBDeTra = soTKBDangApDungArr.length > 0
-                    ? Array.from(new Set(soTKBDangApDungArr.map(layTuanSauDauCach).filter(Boolean)))
-                    : (soTuanChuan ? [soTuanChuan] : []);
+                // Chỉ tra cứu đúng TKB thuộc tuần đang xét (soTuanChuan), không cộng dồn nhiều TKB khác
+                const ctLopTKBChuanTuan = (coBangTKB && soTuanChuan)
+                    ? layTKBChuanTheoTuanGVLop(soTuanChuan, gvObj.gvInfo, l.lop, kLopGocChuan)
+                    : null;
 
-                let tkbLopTuanVal = 0;
+                const batDuocTKB = Boolean(ctLopTKBChuanTuan && ctLopTKBChuanTuan.soTiet > 0);
+                const tkbLopThuTietMap = new Map();
                 const tkbThuSet = new Set();
                 const tkbLopSet = new Set();
-                const tkbLopThuTietMap = new Map();
-                let batDuocTKB = false;
 
-                if (coBangTKB) {
-                    danhSachTuanTKBDeTra.forEach(tTKB => {
-                        const ctLop = timKiemLopTrongTKB(tTKB, gvObj.giaoVien, l.lop, kLopGocChuan);
-                        if (ctLop && ctLop.soTiet > 0) {
-                            tkbLopTuanVal += ctLop.soTiet;
-                            batDuocTKB = true;
-                            ctLop.thuSet.forEach(th => tkbThuSet.add(th));
-                            ctLop.lopSet.forEach(lp => {
-                                tkbLopSet.add(lp);
-                                const thuList = Array.from(ctLop.thuSet);
-                                if (thuList.length > 0) {
-                                    thuList.forEach(th => ghiNhanLopThuTietVaoMap(tkbLopThuTietMap, lp, th, ctLop.soTiet / thuList.length));
-                                } else {
-                                    ghiNhanLopThuTietVaoMap(tkbLopThuTietMap, lp, '', ctLop.soTiet);
-                                }
-                            });
-                        }
-                        const ctTong = layTongTKBTheoTuanVaGV(tTKB, gvObj.giaoVien);
-                        if (ctTong && ctTong.lopThuTietMap) {
-                            ctTong.lopThuTietMap.forEach((v, k) => {
-                                // Chỉ lấy đúng lớp hiện tại đang xét (kLopGocChuan)
-                                if (k === kLopGocChuan && !tkbLopThuTietMap.has(k)) {
-                                    tkbLopThuTietMap.set(k, {
-                                        lop: v.lop,
-                                        thuSet: new Set(v.thuSet),
-                                        soTiet: v.soTiet || 0
-                                    });
-                                }
-                            });
-                            if (kLopGocChuan && ctTong.lopThuTietMap.has(kLopGocChuan)) {
-                                tkbLopSet.add(lopGocChuan);
-                            }
-                        }
+                if (batDuocTKB) {
+                    tkbLopThuTietMap.set(kLopGocChuan, {
+                        lop: lopGocChuan,
+                        thuSet: new Set(ctLopTKBChuanTuan.thuSet),
+                        soTiet: ctLopTKBChuanTuan.soTiet
                     });
+                    ctLopTKBChuanTuan.thuSet.forEach(th => tkbThuSet.add(th));
+                    ctLopTKBChuanTuan.lopSet.forEach(lp => tkbLopSet.add(lp));
+                    if (tkbLopSet.size === 0) tkbLopSet.add(lopGocChuan);
                 }
 
-                // Lấy thông tin thứ của lớp này trên TKB chuẩn đúng theo số tuần của tuần này
-                const ctLopTKBChuanTuan = (coBangTKB && soTuanChuan)
-                    ? timKiemLopTrongTKB(soTuanChuan, gvObj.giaoVien, l.lop, kLopGocChuan)
-                    : null;
-                const thuLopTKBChuanStr = (ctLopTKBChuanTuan && ctLopTKBChuanTuan.thuSet && ctLopTKBChuanTuan.thuSet.size > 0)
-                    ? Array.from(ctLopTKBChuanTuan.thuSet).join(', ')
+                const thuLopTKBChuanStr = (batDuocTKB && tkbThuSet.size > 0)
+                    ? Array.from(tkbThuSet).join(', ')
                     : (coBangTKB ? 'không có tiết/lớp trên TKB chuẩn' : 'chưa rõ thứ');
 
                 const soTietKHThucTe = khTuanInfo.soTiet > 0
                     ? khTuanInfo.soTiet
                     : (tt.tongTietTuan > 0 ? tt.tongTietTuan : tt.khTiet);
 
-                const soTietTKBThucTe = coBangTKB
-                    ? (batDuocTKB ? tkbLopTuanVal : (tt.sTKBExplicit !== null ? tt.sTKBExplicit : 0))
-                    : (tt.sTKBExplicit !== null ? tt.sTKBExplicit : (sTKBThamKhao || tt.tkbDaLen || 0));
+                const tkbChotTuan = coBangTKB
+                    ? (batDuocTKB ? ctLopTKBChuanTuan.soTiet : (tt.sTKBExplicit !== null ? tt.sTKBExplicit : 0))
+                    : (tt.sTKBExplicit !== null ? tt.sTKBExplicit : (tt.tkbDaLen || 0));
 
-                let tkbChotTuan = soTietTKBThucTe;
-                if (coBangTKB && tkbChotTuan === 0) {
-                    const tongTKBTheoGV =
-                        layTongTKBTheoTuanVaGV(soTuanChuan || tKey, gvObj.giaoVien) ||
-                        layTongTKBTheoTuanVaGV('__ALL__', gvObj.giaoVien);
 
-                    if (tongTKBTheoGV && tongTKBTheoGV.lopThuTietMap && tongTKBTheoGV.lopThuTietMap.size > 0) {
-                        const itemLop = tongTKBTheoGV.lopThuTietMap.get(kLopGocChuan);
-                        if (itemLop && itemLop.soTiet > 0) {
-                            tkbChotTuan = itemLop.soTiet;
-                        }
-                    }
-                }
+
                 tongTietTKBCuaLop += tkbChotTuan;
 
                 const tkbThuArr = Array.from(tkbThuSet);
@@ -7859,43 +7700,28 @@ async function moThongKeSoDauBai() {
                 const thuKhongKhopArr = [];
 
                 if (coBangTKB && batDuocTKB) {
-                    khTongHopLopThuTietMap.forEach((khItem, kLpKH) => {
-                        const tkbItem = tkbLopThuTietMap.get(kLpKH);
+                    const khItem = khTongHopLopThuTietMap.get(kLopGocChuan);
+                    const tkbItem = tkbLopThuTietMap.get(kLopGocChuan);
+                    if (khItem && tkbItem) {
                         const thuKHList = Array.from(khItem.thuSet);
-                        if (!tkbItem) {
-                            lopKhongKhopArr.push(
-                                `lớp ${khItem.lop} (KH: ${thuKHList.join(', ') || 'chưa rõ thứ'}, ${khItem.soTiet} tiết — ${soTKBDangDungText}: không có lớp này)`
-                            );
-                        } else {
-                            const thuTKBList = Array.from(tkbItem.thuSet);
-                            const thuLechKH = thuKHList.filter(d => !thuTKBList.includes(d));
-                            const thuLechTKB = thuTKBList.filter(d => !thuKHList.includes(d));
-                            if ((thuLechKH.length > 0 || thuLechTKB.length > 0) && thuKHList.length > 0 && thuTKBList.length > 0) {
-                                thuKhongKhopArr.push(
-                                    `lớp ${khItem.lop} sai thứ: KH [${thuKHList.join(', ')}] vs ${soTKBDangDungText} [${thuTKBList.join(', ')}]`
-                                );
-                            }
-                            if (khItem.soTiet !== tkbItem.soTiet && khItem.soTiet > 0 && tkbItem.soTiet > 0) {
-                                lopKhongKhopArr.push(
-                                    `lớp ${khItem.lop} lệch số tiết: KH ${khItem.soTiet} tiết vs ${soTKBDangDungText} ${tkbItem.soTiet} tiết`
-                                );
-                            }
-                        }
-                    });
-
-                    tkbLopThuTietMap.forEach((tkbItem, kLpTKB) => {
-                        if (kLpTKB === kLopGocChuan && !khTongHopLopThuTietMap.has(kLpTKB)) {
-                            const thuTKBList = Array.from(tkbItem.thuSet);
-                            lopKhongKhopArr.push(
-                                `lớp ${tkbItem.lop} (${soTKBDangDungText}: ${thuTKBList.join(', ') || 'chưa rõ thứ'}, ${tkbItem.soTiet} tiết — KH: không có lớp này)`
+                        const thuTKBList = Array.from(tkbItem.thuSet);
+                        const thuLechKH = thuKHList.filter(d => !thuTKBList.includes(d));
+                        const thuLechTKB = thuTKBList.filter(d => !thuKHList.includes(d));
+                        if ((thuLechKH.length > 0 || thuLechTKB.length > 0) && thuKHList.length > 0 && thuTKBList.length > 0) {
+                            thuKhongKhopArr.push(
+                                `lớp ${khItem.lop} sai thứ: KH [${thuKHList.join(', ')}] vs ${soTKBChuanText} [${thuTKBList.join(', ')}]`
                             );
                         }
-                    });
+                        if (khItem.soTiet !== tkbItem.soTiet && khItem.soTiet > 0 && tkbItem.soTiet > 0) {
+                            lopKhongKhopArr.push(
+                                `lớp ${khItem.lop} lệch số tiết: KH ${khItem.soTiet} tiết vs ${soTKBChuanText} ${tkbItem.soTiet} tiết`
+                            );
+                        }
+                    }
                 }
-               const lechSoTiet = soTietTKBThucTe > 0 && soTietKHThucTe > 0 && soTietTKBThucTe !== soTietKHThucTe;
 
-                // Chỉ cảnh báo khi thực sự có điểm không khớp (lệch lớp, sai thứ, lệch số tiết hoặc cờ lệch dữ liệu)
-                // Nếu lớp, thứ và số tiết đã khớp thì bỏ qua cảnh báo dù số TKB khác nhau
+                const coTietThucTe = soTietKHThucTe > 0 || Number(tt.tongTietTuan || 0) > 0;
+const lechSoTiet = coTietThucTe && tkbChotTuan !== soTietKHThucTe;
                 const coViPhamThucSu =
                     lopKhongKhopArr.length > 0 ||
                     thuKhongKhopArr.length > 0 ||
@@ -7913,8 +7739,8 @@ async function moThongKeSoDauBai() {
                         khThuChuanArr.length > 0 ? khThuChuanArr : dayThuArr
                     );
                     const tkbChiTietText = tkbLopThuTietMap.size > 0
-                        ? dinhDangChiTietBen(tkbLopThuTietMap, soTietTKBThucTe, tkbLopArr, tkbThuArr)
-                        : `không có tiết trên ${soTKBDangDungText} | Tổng: ${soTietTKBThucTe} tiết`;
+                        ? dinhDangChiTietBen(tkbLopThuTietMap, tkbChotTuan, tkbLopArr, tkbThuArr)
+                        : `không có tiết trên ${soTKBChuanText} | Tổng: ${tkbChotTuan} tiết`;
 
                     const loiParts = [
                         saiSoTKBTheoTuan ? `${tenTuanLabel} phải áp dụng: ${soTKBChuanText} (đang áp dụng: ${dsSaiLabel})` : '',
@@ -7922,7 +7748,7 @@ async function moThongKeSoDauBai() {
                         `Lớp áp dụng hiện tại: ${thuApDungHienTaiStr}`,
                         lopKhongKhopArr.length > 0 ? `Lớp/tiết không khớp: ${lopKhongKhopArr.join(' ; ')}` : '',
                         thuKhongKhopArr.length > 0 ? `Thứ không khớp: ${thuKhongKhopArr.join(' ; ')}` : '',
-                        lechSoTiet ? `Số tiết — TKB: ${soTietTKBThucTe} tiết | Kế hoạch: ${soTietKHThucTe} tiết` : ''
+                        lechSoTiet ? `Số tiết — TKB: ${tkbChotTuan} tiết | Kế hoạch: ${soTietKHThucTe} tiết` : ''
                     ].filter(Boolean).join(' • ');
 
                     l.tuanSaiTKBSet.add(tenTuanLabel);
@@ -7944,7 +7770,8 @@ async function moThongKeSoDauBai() {
     const danhSachGV = Array.from(gvMap.values()).sort((a, b) =>
         a.giaoVien.localeCompare(b.giaoVien, 'vi', { sensitivity: 'base' })
     );
-const inKhongCanhBao = Boolean(window.__tkInKhongCanhBao);
+
+    const inKhongCanhBao = Boolean(window.__tkInKhongCanhBao);
     const themDauTichKhiIn = inKhongCanhBao;
 
     const renderTich = (daDat) => {
@@ -8066,7 +7893,7 @@ const inKhongCanhBao = Boolean(window.__tkInKhongCanhBao);
         `;
     }).join('');
 
-   const win = window.open('', '_blank');
+    const win = window.open('', '_blank');
     win.document.write(`
         <!DOCTYPE html>
         <html lang="vi">
