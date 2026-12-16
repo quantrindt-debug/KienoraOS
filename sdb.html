@@ -3842,14 +3842,167 @@ function datThongBaoKiemTraDoiBuoi(loai, html) {
     el.innerHTML = html;
 }
 
-function capNhatTrangThaiNutDoiBuoi(hopLe) {
-    const btn = document.getElementById('btnXacNhanDoiBuoiSDB');
-    if (!btn) return;
-    btn.disabled = !hopLe;
-    btn.style.opacity = hopLe ? '1' : '0.5';
-    btn.style.cursor = hopLe ? 'pointer' : 'not-allowed';
+function tachSoTuanSDB(val) {
+    const m = String(val ?? '').match(/(\d+)/);
+    return m ? parseInt(m[1], 10) : NaN;
 }
 
+function layTuanHienTaiSDB() {
+    if (typeof window.TUAN_HIENTAI_SDB !== 'undefined' && window.TUAN_HIENTAI_SDB !== null) {
+        const n = tachSoTuanSDB(window.TUAN_HIENTAI_SDB);
+        if (!Number.isNaN(n)) return n;
+    }
+    if (typeof layTuanHienTaiHeThong === 'function') {
+        const n = tachSoTuanSDB(layTuanHienTaiHeThong());
+        if (!Number.isNaN(n)) return n;
+    }
+    const sel = document.getElementById('tkb-tuan-select-tuan');
+    const nSel = tachSoTuanSDB(sel?.value);
+    return Number.isNaN(nSel) ? 1 : nSel;
+}
+
+function kiemTraTuanChuaQuaSDB(tuanCanDoi, tuanHienTai) {
+    const laySo = (v) => {
+        if (typeof tachSoTuanSDB === 'function') return tachSoTuanSDB(v);
+        const m = String(v ?? '').match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : NaN;
+    };
+
+    const mốcHT = tuanHienTai !== undefined
+        ? tuanHienTai
+        : (typeof layTuanHienTaiSDB === 'function' ? layTuanHienTaiSDB() : NaN);
+
+    const soTuanDoi = laySo(tuanCanDoi);
+    const soTuanHT = laySo(mốcHT);
+
+    if (Number.isNaN(soTuanDoi)) {
+        return { hopLe: false, message: 'Không xác định được tuần cần đổi thời khóa biểu.' };
+    }
+
+    if (!Number.isNaN(soTuanHT) && soTuanDoi < soTuanHT) {
+        return {
+            hopLe: false,
+            message: `Không thể đổi TKB cho Tuần ${soTuanDoi} vì đã qua so với tuần hiện tại (Tuần ${soTuanHT}).`
+        };
+    }
+
+    return { hopLe: true, message: '' };
+}
+
+function layTuanTrongModalDoiBuoiSDB() {
+    const stateSDB =
+        (typeof window !== 'undefined' && window.trangThaiDoiBuoiSDB) ||
+        (typeof trangThaiDoiBuoiSDB !== 'undefined' ? trangThaiDoiBuoiSDB : null);
+
+    if (stateSDB?.tuan) return String(stateSDB.tuan).trim();
+    if (stateSDB?.soTkb) return String(stateSDB.soTkb).trim();
+
+    // Đọc trực tiếp dòng thông tin "Tuần: Tuần 15 | Số TKB: TKB số 15..." trong modal
+    const btn = document.getElementById('btnXacNhanDoiBuoiSDB');
+    const modal = btn?.closest('[id*="modal" i], .modal, [class*="modal" i], form') || document.body;
+    const textModal = modal?.innerText || '';
+    const mTuan = textModal.match(/Tu[aầ]n\s*:\s*(Tu[aầ]n\s*\d+|\d+)/i) || textModal.match(/Tu[aầ]n\s*\d+/i);
+    if (mTuan) return mTuan[1] || mTuan[0];
+
+    const mSoTkb = textModal.match(/TKB\s*s[oố]\s*\d+/i);
+    if (mSoTkb) return mSoTkb[0];
+
+    const sel = document.getElementById('tkb-tuan-select-tuan') || document.getElementById('filterSDBTuan');
+    if (sel?.value && sel.value !== 'ALL') return String(sel.value).trim();
+
+    return String(window.currentWeekSDB || window.tuanHienTaiDangChon || '').trim();
+}
+
+function capNhatTrangThaiNutDoiBuoi(hopLe = true, tuanCanDoi = null) {
+    const btn = document.getElementById('btnXacNhanDoiBuoiSDB');
+    if (!btn) return;
+
+    const tuanVal = tuanCanDoi || layTuanTrongModalDoiBuoiSDB();
+    const checkTuan = typeof kiemTraTuanChuaQuaSDB === 'function'
+        ? kiemTraTuanChuaQuaSDB(tuanVal)
+        : { hopLe: true, message: '' };
+
+    const duocPhep = Boolean(hopLe) && checkTuan.hopLe;
+
+    btn.disabled = !duocPhep;
+    btn.style.opacity = duocPhep ? '1' : '0.5';
+    btn.style.cursor = duocPhep ? 'pointer' : 'not-allowed';
+
+    // Chỉ gán title khi thực sự vi phạm điều kiện tuần đã qua
+    if (!checkTuan.hopLe) {
+        btn.title = checkTuan.message;
+    } else {
+        btn.removeAttribute('title');
+    }
+}
+
+/**
+ * Xác định tuần hiện tại.
+ * Bạn có thể gán sẵn window.TUAN_HIENTAI_SDB = 15 (hoặc tự động tính theo ngày).
+ */
+function tachSoTuanChuan(val) {
+    const m = String(val ?? '').match(/(\d+)/);
+    return m ? parseInt(m[1], 10) : NaN;
+}
+
+// Mốc tuần hiện tại: ưu tiên tuần mới nhất của TKB, fallback tuần lớn nhất trong select tuần
+function layMocTuanHienTaiTKB() {
+    if (typeof tkbTuan_layTuanMoiNhatTuTKB === 'function') {
+        const n = tachSoTuanChuan(tkbTuan_layTuanMoiNhatTuTKB());
+        if (!Number.isNaN(n)) return n;
+    }
+
+    const selTuan =
+        document.getElementById('tkb-tuan-select-tuan') ||
+        document.getElementById('tkb-tuan-chon-tuan');
+
+    if (selTuan && selTuan.options && selTuan.options.length > 0) {
+        let maxTuan = -Infinity;
+        Array.from(selTuan.options).forEach((opt) => {
+            const raw = `${opt.textContent || ''} ${opt.value || ''}`;
+            const mTuan = raw.match(/tu[aầ]n\s*(\d+)/i);
+            const mSo = raw.match(/\d+/);
+            const soOpt = mTuan ? parseInt(mTuan[1], 10) : (mSo ? parseInt(mSo[0], 10) : NaN);
+            if (!Number.isNaN(soOpt) && soOpt > maxTuan) {
+                maxTuan = soOpt;
+            }
+        });
+        if (maxTuan !== -Infinity) return maxTuan;
+    }
+
+    return NaN;
+}
+
+// Lấy tuần đang thao tác đổi buổi (ưu tiên stateSDB -> select tuần trên lưới -> layTuanDangChonSDB)
+function layTuanDangDoiBuoiChuan(stateSDB) {
+    const selLuoi = document.getElementById('tkb-tuan-select-tuan')?.value;
+    const tuanSDB = typeof layTuanDangChonSDB === 'function' ? layTuanDangChonSDB() : '';
+    return stateSDB?.tuan || stateSDB?.soTkb || (selLuoi && selLuoi !== 'ALL' ? selLuoi : '') || tuanSDB;
+}
+
+function kiemTraDuocPhepDoiBuoiTuan(tuanCanDoi) {
+    const soTuanDoi = tachSoTuanChuan(tuanCanDoi);
+    const soTuanMoc = layMocTuanHienTaiTKB();
+
+    if (Number.isNaN(soTuanDoi)) {
+        return { hopLe: false, message: 'Không xác định được tuần cần đổi thời khóa biểu.' };
+    }
+
+    if (!Number.isNaN(soTuanMoc) && soTuanDoi < soTuanMoc) {
+        return {
+            hopLe: false,
+            message: `Không thể đổi TKB cho Tuần ${soTuanDoi} vì đã qua so với tuần hiện tại (Tuần ${soTuanMoc}).`
+        };
+    }
+
+    return { hopLe: true, message: '' };
+}
+/**
+ * Gắn vào đầu hàm lưu đổi buổi / mở modal đổi buổi:
+ * const check = kiemTraDuocPhepDoiBuoiTuan(tuanChon);
+ * if (!check.hopLe) { alert(check.message); return false; }
+ */
+window.kiemTraDuocPhepDoiBuoiTuan = kiemTraDuocPhepDoiBuoiTuan;
 async function kiemTraDieuKienDoiBuoiSDB() {
     const tuan = layTuanDangChonSDB();
     const keyGoc = document.getElementById('selBuoiGocSDB')?.value || '';
@@ -4098,14 +4251,33 @@ async function kiemTraDieuKienDoiBuoiSDB() {
 }
 
 async function xacNhanDoiBuoiDaySDB() {
-    
     const stateSDB =
         (typeof window !== 'undefined' && window.trangThaiDoiBuoiSDB) ||
         (typeof trangThaiDoiBuoiSDB !== 'undefined' ? trangThaiDoiBuoiSDB : null);
 
     if (!stateSDB || !stateSDB.hopLe) return;
 
+    // --- CHỈ SỬA TỪ ĐÂY ---
+    const tuanDangChonLuoi = typeof layTuanDangChonSDB === 'function' ? layTuanDangChonSDB() : '';
+    const tuanDropdown = document.getElementById('tkb-tuan-select-tuan')?.value;
+    const tuanCanKiemTra =
+        stateSDB.tuan ||
+        stateSDB.soTkb ||
+        (tuanDropdown && tuanDropdown !== 'ALL' ? tuanDropdown : '') ||
+        tuanDangChonLuoi;
+
+    const checkTuan = kiemTraDuocPhepDoiBuoiTuan(tuanCanKiemTra);
+    if (!checkTuan.hopLe) {
+        if (typeof capNhatTrangThaiNutDoiBuoi === 'function') {
+            capNhatTrangThaiNutDoiBuoi(false);
+        }
+        alert(checkTuan.message);
+        return;
+    }
+    
+
     const btn = document.getElementById('btnXacNhanDoiBuoiSDB');
+
     const lyDoEl = document.getElementById('txtLyDoDoiBuoiSDB');
     const lyDo = String(lyDoEl?.value || '').trim();
 
