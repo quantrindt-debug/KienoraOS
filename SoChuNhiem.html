@@ -661,16 +661,17 @@ input[type="date"] {
                 <thead>
                     <tr class="bg-slate-50 text-slate-700 text-xs">
                         <th class="border border-slate-200 p-2.5 text-center w-[6%]">STT</th>
-                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Mã HS</th>
-                        <th class="border border-slate-200 p-2.5 text-left w-[22%]">Họ và tên</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[8%]">Mã HS</th>
+                        <th class="border border-slate-200 p-2.5 text-left w-[18%]">Họ và tên</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[8%]">Giới tính</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[10%]">Ngày sinh</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[5%]">Tổ</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[12%]">Số điện thoại</th>
-                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Chính sách</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Chức vụ</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[8%]">Chính sách</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[12%]">Ghi chú</th>
                         <th class="border border-slate-200 p-2.5 text-center w-[15%]">Trạng thái</th>
-                        <th class="border border-slate-200 p-2.5 text-center w-[15%]">Thao tác chi tiết</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[18%]">Thao tác chi tiết</th>
                     </tr>
                 </thead>
                 <tbody id="tbDanhSachHocSinh" class="text-xs text-slate-700">
@@ -991,20 +992,22 @@ input[type="date"] {
             <h3 class="font-bold text-slate-700 text-sm">📋 Danh Sách Học Sinh Lớp: <span id="hs_lblTenLop" class="text-indigo-600">--</span></h3>
             <span id="hs_lblTongSo" class="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">Tổng số: 0 học sinh</span>
         </div>
-
+                
         <div class="overflow-x-auto">
             <table class="w-full border-collapse border border-slate-200 text-xs">
                 <thead>
                     <tr class="bg-slate-100 text-slate-700 uppercase font-bold text-center">
-                        <th class="border border-slate-200 p-2.5 w-12">STT</th>
-                        <th class="border border-slate-200 p-2.5 w-24">Mã HS</th>
-                        <th class="border border-slate-200 p-2.5 text-left">Họ và tên</th>
-                        <th class="border border-slate-200 p-2.5 w-20">Giới tính</th>
-                        <th class="border border-slate-200 p-2.5 w-24">Ngày sinh</th>
-                        <th class="border border-slate-200 p-2.5 w-16">Tổ</th>
-                        <th class="border border-slate-200 p-2.5 w-28">Điện thoại</th>
-                        <th class="border border-slate-200 p-2.5 text-center w-[15%]">Số bảo hiểm y tế</th>
-                        <th class="border border-slate-200 p-2.5 w-28">Thao tác</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[6%]">STT</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Mã HS</th>
+                        <th class="border border-slate-200 p-2.5 text-left w-[22%]">Họ và tên</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[8%]">Giới tính</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[10%]">Ngày sinh</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[5%]">Tổ</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Số điện thoại</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Chính sách</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[12%]">Ghi chú</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[15%]">Trạng thái</th>
+                        <th class="border border-slate-200 p-2.5 text-center w-[15%]">Thao tác chi tiết</th>
                     </tr>
                 </thead>
                 <tbody id="hs_tableBody">
@@ -1087,6 +1090,10 @@ input[type="date"] {
                         <div>
                            <label class="block text-xs font-semibold text-slate-600 mb-1">Tổ</label>
                             <input type="text" id="hs_edit_to_so" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                           <label class="block text-xs font-semibold text-slate-600 mb-1">Chức vụ</label>
+                            <input type="text" id="hs_edit_chuc_vu" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
                         </div>
                     </div>
 
@@ -1406,7 +1413,8 @@ input[type="date"] {
                 </tbody>
             </table>
 
-            <!-- E. CHỈ TIÊU PHẤN ĐẤU NĂM HỌC -->
+            <!-- E. CHỈ 
+            TIÊU PHẤN ĐẤU NĂM HỌC -->
             <div class="section-header font-bold text-sm uppercase mt-6 mb-3 border-b border-black pb-1">E. CHỈ TIÊU PHẤN ĐẤU NĂM HỌC</div>
             <div style="font-size: 11pt; margin-bottom: 8px;">
                 <b>Danh hiệu tập thể lớp phấn đấu:</b> <span id="ctDanhHieu">Lớp Tiên Tiến Xuất Sắc</span><br>
@@ -2131,7 +2139,7 @@ input[type="date"] {
         <div style="padding:16px;overflow-y:auto;flex:1;">
             <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#334155;">
                 <b>Hướng dẫn:</b> Tải file mẫu <code>.xlsx</code> (hoặc tự chuẩn bị 7 cột:
-                <code>STT | Mã lớp | Mã học sinh | Họ và tên | Mã tổ | Hoàn cảnh đặc biệt | Ghi chú</code>),
+                <code>STT | Mã lớp | Mã học sinh | Họ và tên | Mã tổ | Điện thoại ll | Chức vụ | Hoàn cảnh đặc biệt | Ghi chú</code>),
                 sau đó <b>chọn file Excel</b> hoặc <b>copy-paste (Ctrl+V)</b> vào ô bên dưới. Hệ thống đối chiếu theo <b>Mã học sinh + Mã lớp</b> và giữ nguyên Họ tên từ CSDL.
             </div>
 
@@ -2167,13 +2175,16 @@ input[type="date"] {
                     <thead>
                         <tr style="background:#e2e8f0;color:#0f172a;">
                             <th style="border:1px solid #cbd5e1;padding:7px;width:45px;">STT</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;width:90px;">Mã lớp</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;width:125px;">Mã HS</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:80px;">Mã lớp</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:85px;">Mã HS</th>
                             <th style="border:1px solid #cbd5e1;padding:7px;">Họ và tên (từ CSDL)</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;width:95px;">Mã tổ</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;width:180px;">Hoàn cảnh đặc biệt</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;">Ghi chú (khuyết tật, hộ nghèo...)</th>
-                            <th style="border:1px solid #cbd5e1;padding:7px;width:110px;">Trạng thái</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px; ;">Mã tổ</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px; ;">Điện thoạill</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:120px;">Chức vụ</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:160px;">Nhiệm vụ phụ trách</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:120px;">Diện chính sách</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;">Ghi chú</th>
+                            <th style="border:1px solid #cbd5e1;padding:7px;width:100px;">Trạng thái</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-preview-hs-excel"></tbody>
@@ -2679,7 +2690,9 @@ async function napDanhSachLopXuatSo() {
 async function loadReportData() {
     const selClass = document.getElementById('selectClassReport');
     const selectedClass = selClass?.value?.trim() || '';
+    
     if (!selectedClass) return;
+    
 
     const tenLopHienThi = selClass?.selectedOptions?.[0]?.textContent?.trim() || selectedClass;
     const setText = (id, val) => {
@@ -2709,8 +2722,8 @@ setText('gvHoTen', tenGvcnLop);
 
 // Điền thêm các trường ở mục A nếu trên HTML có các id tương ứng
 if (gvcnInfo.ngay_sinh) {
-    setText('gvNgaySinh', typeof ck_dinhDangNgaySinhAnToan === 'function'
-        ? ck_dinhDangNgaySinhAnToan(gvcnInfo.ngay_sinh)
+    setText('gvNgaySinh', typeof dinhDangNgayVN === 'function'
+        ? dinhDangNgayVN(gvcnInfo.ngay_sinh)
         : gvcnInfo.ngay_sinh);
 }
 if (gvcnInfo.gioi_tinh) setText('gvGioiTinh', gvcnInfo.gioi_tinh);
@@ -2765,8 +2778,14 @@ if (gvcnInfo.email) setText('gvEmail', gvcnInfo.email);
         // --- PHẦN BỔ SUNG: THỐNG KÊ & DANH SÁCH HỌC SINH ĐẶC BIỆT ---
         const laGiaTriCo = (val) => {
             if (val === true || val === 1) return true;
-            const s = String(val ?? '').trim().toLowerCase();
-            if (!s || ['0', 'false', 'không', 'khong', 'ko', 'none', 'null', 'undefined', 'bình thường', 'binh thuong'].includes(s)) {
+            if (val === false || val === 0 || val === null || val === undefined) return false;
+            const s = String(val).trim().toLowerCase();
+            if (!s) return false;
+            // Loại các giá trị rỗng, phủ định hoặc bình thường
+            if (/^(0|false|no|none|null|undefined|không|khong|ko|bình thường|binh thuong)\b/.test(s)) {
+                return false;
+            }
+            if (/^(không|khong)\s+(có|co|thuộc|thuoc|phải|phai)/.test(s)) {
                 return false;
             }
             return true;
@@ -2803,7 +2822,7 @@ if (gvcnInfo.email) setText('gvEmail', gvcnInfo.email);
             const dt = String(hs.dan_toc || hs.danToc || 'Kinh').trim().toLowerCase();
             return dt !== '' && dt !== 'kinh';
         });
-        const soThuongBinh = demTheoDieuKien((hs) => laGiaTriCo(hs.thuong_binh) || laGiaTriCo(hs.con_thuong_binh_liet_si) || /thương binh|thuong binh|liệt sĩ|liet si/i.test(`${hs.doi_tuong || ''} ${hs.ghi_chu || ''}`));
+        const soThuongBinh = demTheoDieuKien((hs) => laGiaTriCo(hs.thuong_binh) || laGiaTriCo(hs.con_thuong_binh_liet_si) || /thương binh|thuong binh|liệt sĩ|liet si/i.test(`${hs .doi_tuong || ''} ${hs.ghi_chu || ''}`));
         const soHoNgheo = demTheoDieuKien((hs) => laGiaTriCo(hs.ho_ngheo) || laGiaTriCo(hs.ho_can_ngheo) || /nghèo|ngheo/i.test(`${hs.doi_tuong || ''} ${hs.ghi_chu || ''}`));
         const soKhuyetTat = demTheoDieuKien((hs) => laGiaTriCo(hs.khuyet_tat) || /khuyết tật|khuyet tat/i.test(`${hs.doi_tuong || ''} ${hs.ghi_chu || ''}`));
         const soOXa = demTheoDieuKien((hs) => {
@@ -2812,18 +2831,19 @@ if (gvcnInfo.email) setText('gvEmail', gvcnInfo.email);
             return !isNaN(km) && km > 5;
         });
 
-        const datNeuChuaCo = (id, val) => {
-            const el = document.getElementById(id);
-            if (el && (el.innerText.trim() === '' || el.innerText.trim() === '0') && val > 0) {
-                el.innerText = String(val);
-            }
-        };
-        datNeuChuaCo('statDoanVien', soDoanVien);
-        datNeuChuaCo('statDTTS', soDtts);
-        datNeuChuaCo('statThuongBinh', soThuongBinh);
-        datNeuChuaCo('statHoNgheo', soHoNgheo);
-        datNeuChuaCo('statKhuyetTat', soKhuyetTat);
-        datNeuChuaCo('statOXa', soOXa);
+        const ganChiTieuThongKe = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.innerText = String(Number(val) || 0);
+};
+
+ganChiTieuThongKe('statDoanVien', soDoanVien);
+ganChiTieuThongKe('statDTTS', soDtts);
+ganChiTieuThongKe('statThuongBinh', soThuongBinh);
+ganChiTieuThongKe('statHoNgheo', soHoNgheo);
+ganChiTieuThongKe('statKhuyetTat', soKhuyetTat);
+ganChiTieuThongKe('statOXa', soOXa);
+
+        
 
         // Nếu trên giao diện có bảng/vùng danh sách học sinh đặc biệt thì đổ dữ liệu chi tiết vào
         const vungHsDacBiet =
@@ -2896,25 +2916,68 @@ if (gvcnInfo.email) setText('gvEmail', gvcnInfo.email);
             : [];
         window.__reportNhatKyData = dsNhatKy;
 
-        // Thuận lợi và khó khăn (Mục B.II & B.III)
-        const dsTlKk = dsNhatKy.filter((r) => String(r.loai || '').trim() === 'thuan_loi_kho_khan');
-        const banGhiTlKk = dsTlKk.length > 0 ? dsTlKk[dsTlKk.length - 1] : null;
-        const ndTlKk = banGhiTlKk
-            ? (typeof layNoiDungAnToan === 'function' ? layNoiDungAnToan(banGhiTlKk) : (banGhiTlKk.noi_dung || {}))
-            : {};
+// --- D.I. BAN CÁN SỰ LỚP (từ cột chuc_vu của bảng hoc_sinh) ---
+        const chuanHoaChucVu = (v) =>
+            String(v ?? '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .toLowerCase()
+                .replace(/\s+/g, ' ')
+                .trim();
 
-        const elThuanLoi = document.getElementById('txtThuanLoi');
-        if (elThuanLoi) {
-            elThuanLoi.innerText = ndTlKk.thuan_loi
-                ? ndTlKk.thuan_loi
-                : '(Chưa cập nhật nội dung thuận lợi)';
-        }
+        const layTenHocSinh = (hs) =>
+            String(hs?.ho_va_ten || hs?.ho_ten || hs?.ten || '').trim();
 
-        const elKhoKhan = document.getElementById('txtKhoKhan');
-        if (elKhoKhan) {
-            elKhoKhan.innerText = ndTlKk.kho_khan
-                ? ndTlKk.kho_khan
-                : '(Chưa cập nhật nội dung khó khăn)';
+        const dsCanSu = listHs
+            .map((hs) => ({
+                hs,
+                ten: layTenHocSinh(hs),
+                cvRaw: String(hs?.chuc_vu ?? '').trim(),
+                cvNorm: chuanHoaChucVu(hs?.chuc_vu)
+            }))
+            .filter((item) => item.ten && item.cvNorm && !/^(hoc sinh|hs|khong|binh thuong)$/i.test(item.cvNorm));
+
+        const timTenCanSu = (predicate) => {
+            const match = dsCanSu.find((item) => predicate(item.cvNorm, item.hs));
+            return match ? match.ten : '';
+        };
+
+        const tenLopTruong = timTenCanSu((cv) =>
+            /\b(lop truong|lt)\b/.test(cv) && !/\bpho\b/.test(cv)
+        );
+        const tenLopPhoHT = timTenCanSu((cv) =>
+            /\bpho\b/.test(cv) && /(hoc tap|ht|truy bai)/.test(cv)
+        );
+        const tenLopPhoLD = timTenCanSu((cv) =>
+            /\bpho\b/.test(cv) && /(lao dong|ld|ve sinh)/.test(cv)
+        );
+
+        setText('bcsLopTruong', tenLopTruong || '-');
+        setText('bcsLopPhoHT', tenLopPhoHT || '-');
+        setText('bcsLopPhoLD', tenLopPhoLD || '-');
+
+        // --- E. CHỈ TIÊU PHẤN ĐẤU NĂM HỌC (từ bảng cau_hinh_lop_hoc_ckcl) ---
+        const { data: rowsCauHinh, error: errCauHinh } = await client
+            .from('cau_hinh_lop_hoc_ckcl')
+            .select('danh_hieu_phan_dau, chi_tieu_phan_dau')
+            .eq('ma_lop', selectedClass)
+            .limit(5);
+
+        if (errCauHinh) {
+            console.warn('⚠️ Không tải được cau_hinh_lop_hoc_ckcl:', errCauHinh);
+        } else if (Array.isArray(rowsCauHinh) && rowsCauHinh.length > 0) {
+            // Lấy bản ghi có dữ liệu chỉ tiêu / danh hiệu
+            const banGhiCh =
+                [...rowsCauHinh].reverse().find((r) => r?.danh_hieu_phan_dau || r?.chi_tieu_phan_dau) ||
+                rowsCauHinh[0];
+
+            const danhHieu = String(banGhiCh?.danh_hieu_phan_dau ?? '').trim();
+            const chiTieu = String(banGhiCh?.chi_tieu_phan_dau ?? '').trim();
+
+            if (danhHieu) setText('ctDanhHieu', danhHieu);
+            if (chiTieu) setText('ctNeNep', chiTieu);
         }
 
         // Mục J: theo_doi_hs -> #tbHocSinhQuanTam
@@ -3451,7 +3514,8 @@ window.hs_taiDanhSachHocSinhTheoLop = async function() {
                     <td class="border border-slate-200 p-2 font-bold text-slate-800">${hs.ho_va_ten || ''}</td>
                     <td class="border border-slate-200 p-2 text-center">${hs.gioi_tinh || ''}</td>
                     <td class="border border-slate-200 p-2 text-center">${hienThiNgayVN(hs.ngay_sinh)}</td>
-                    <td class="border border-slate-200 p-2 text-center font-semibold text-emerald-600">${hs.to || ''}</td>
+                    <td class="border border-slate-200 p-2 text-center font-semibold text-emerald-600">${hs.to_so || ''}</td>
+                    <td class="border border-slate-200 p-2 text-center font-semibold text-emerald-600">${hs.chuc_vu || ''}</td>
                     <td class="border border-slate-200 p-2 text-center">${hs.dien_thoai_ll || ''}</td>
                     <td class="px-4 py-3 text-slate-600">${hs.so_bhyt || ''}</td>
                     <td class="border border-slate-200 p-2 text-center">
@@ -3589,6 +3653,7 @@ window.hs_suaThongTin = async function(ma_hs) {
             setVal('hs_edit_ton_giao', hs.ton_giao);
             setVal('hs_edit_quoc_tich', hs.quoc_tich || 'Việt Nam');
             setVal('hs_edit_to_so', hs.to_so);
+            setVal('hs_edit_chuc_vu', hs.chuc_vu);
             setVal('hs_edit_so_can_cuoc', hs.so_can_cuoc);
             setVal('hs_edit_ngay_cap', hienThiNgayVN(hs.ngay_cap)); // Đã bọc hàm hiển thị VN
             setVal('hs_edit_dien_chinh_sach', hs.dien_chinh_sach); // Đã bọc hàm hiển thị VN
@@ -3707,7 +3772,8 @@ window.hs_luuThongTinSuaToanDien = async function() {
             ngay_vao_truong: chuyenDinhDangNgay(getVal('hs_edit_ngay_vao_truong')), // Đã bọc chuyển định dạng
             dien_thoai_sll: getVal('hs_edit_dthoai_sll'),
             email_sll: getVal('hs_edit_email_sll'),
-            to: getVal('hs_edit_to_so')
+            to_so: getVal('hs_edit_to_so'),
+            chuc_vu: getVal('hs_edit_chuc_vu')
         };
 
         // Thu thập dữ liệu Tab 2: dinh_danh_ca_nhan
@@ -4154,6 +4220,7 @@ function xuatExcelTuyChonCot() {
                 else if (col.key === 'ngay_sinh') val = cols[4]?.innerText.trim() || '';
                 else if (col.key === 'to') val = cols[5]?.innerText.trim() || '';
                 else if (col.key === 'dien_thoai_ll') val = cols[6]?.innerText.trim() || '';
+                else if (col.key === 'chuc_vu') val = cols[8]?.innerText.trim() || '';
                 else {
                     // Các cột phụ thêm nếu có
                     val = ''; 
@@ -6381,6 +6448,7 @@ function renderBangHocSinh(danhSach) {
         return;
     }
 
+ 
     // 📋 Cập nhật lại phần hiển thị và nút bấm trong renderBangHocSinh
 tbody.innerHTML = danhSach.map((hs, index) => `
     <tr class="hover:bg-slate-50 transition">
@@ -6391,7 +6459,8 @@ tbody.innerHTML = danhSach.map((hs, index) => `
         <td class="border border-slate-200 p-2 text-center">${hs.gioi_tinh || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${nk_formatNgayDdMmYyyy(hs.ngay_sinh) || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.to_hoc || hs.to_so || ''}</td>
-        <td class="border border-slate-200 p-2 text-center">${hs.dien_toai || hs.dien_thoai_sll || ''}</td>         
+        <td class="border border-slate-200 p-2 text-center">${hs.dien_toai || hs.dien_thoai_sll || ''}</td>
+        <td class="border border-slate-200 p-2 text-center">${hs.chuc_vu || hs.nhiem_vu_phu_trach || ''}</td>              
         <td class="border border-slate-200 p-2 text-center">${hs.dien_chinh_sach || ''}</td>
         <td class="border border-slate-200 p-2 text-center">${hs.ghi_chu || ''}</td>
         <td class="border border-slate-200 p-2 text-center">
@@ -6416,7 +6485,7 @@ function filterHocSinhLocal(keyword) {
     if (!globalDanhSachHS || globalDanhSachHS.length === 0) return;
 
     const filtered = globalDanhSachHS.reverse() && globalDanhSachHS.filter(hs => {
-        let ten = String(hs.ho_ten || '').toLowerCase();
+        let ten = String(hs.ho_va_ten || '').toLowerCase();
         let ma = String(hs.ma_hs || hs.id || '').toLowerCase();
         return ten.includes(keyword) || ma.includes(keyword);
     });
@@ -6480,6 +6549,8 @@ window.hs_suaThongTin = async function(ma_hs) {
         if (hs) {
             setVal('hs_edit_ho_va_ten', hs.ho_va_ten);
             setVal('hs_edit_gioi_tinh', hs.gioi_tinh || 'Nam');
+            setVal('hs_edit_to_so', hs.to_so || '');
+            setVal('hs_edit_chuc_vu', hs.chuc_vu || 'Nam');
             setVal('hs_edit_ngay_sinh', typeof hienThiNgayVN === 'function' ? hienThiNgayVN(hs.ngay_sinh) : hs.ngay_sinh);
             setVal('hs_edit_dan_toc', hs.dan_toc);
             setVal('hs_edit_ton_giao', hs.ton_giao);
@@ -8540,7 +8611,7 @@ async function layThongTinGvcnDayDuTheoLop(client, maLop) {
 
             const maGv = String(lopRow.ma_nhan_su || lopRow.ma_gvcn || lopRow.gvcn_id || '').trim();
             if (client && typeof client.from === 'function') {
-                const bangNsUngVien = ['nhan_su', 'giao_vien', 'can_bo_giao_vien', 'ho_so_cbvc', 'users'];
+                const bangNsUngVien = [ 'users'];
                 for (const tenBang of bangNsUngVien) {
                     let nsRow = null;
 
@@ -10938,6 +11009,9 @@ function napDanhSachHSHienTaiVaoBang() {
         ma_hoc_sinh: String(hs?.ma_hoc_sinh ?? hs?.ma_hs ?? '').trim(),
         ho_ten_csdl: String(hs?.ho_va_ten ?? hs?.ho_ten ?? '').trim(),
         ma_to: String(hs?.to_so ?? hs?.ma_to ?? hs?.to ?? '').trim(),
+        dien_thoai_sll: String(hs?.dien_thoai_sll ?? hs?.dien_thoai_me ?? hs?.dien_thoai_cha ?? '').trim(),
+        chuc_vu: String(hs?.chuc_vu ?? hs?.chucvu ?? '').trim(),
+        nhiem_vu_phu_trach: String(hs?.nhiem_vu_phu_trach ?? hs?.nhiem_vu ?? '').trim(),
         dien_chinh_sach: String(hs?.dien_chinh_sach ?? hs?.hoan_canh ?? '').trim(),
         ghi_chu: String(hs?.ghi_chu ?? '').trim(),
         hopLe: true,
@@ -10953,6 +11027,7 @@ function napDanhSachHSHienTaiVaoBang() {
         renderBangPreviewHS();
     }
 }
+
 function chonFileExcelCapNhatHS() {
     const input = document.getElementById('input-file-excel-hs');
     if (input) {
@@ -11005,58 +11080,9 @@ async function xuLyFileExcelCapNhatHS(event) {
         alert('Không đọc được file Excel: ' + (err?.message || err));
     }
 }
-// 2. Lưu cập nhật vào CSDL (ghi vào cột to_so)
-async function luuCapNhatDanhSachHS() {
-    const dsCanLuu = dsDongPreviewHS.filter(r => r.hopLe && r.ma_hoc_sinh);
-    if (dsCanLuu.length === 0) {
-        alert('Không có dòng học sinh hợp lệ (khớp mã HS & mã lớp) để lưu!');
-        return;
-    }
 
-    const btn = document.getElementById('btn-luu-cap-nhat-hs');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Đang lưu...';
-    }
-
-    try {
-        const clientSB = window.db || window.supabaseClient || window.supabase;
-        if (clientSB && typeof clientSB.from === 'function') {
-            for (const item of dsCanLuu) {
-                const payload = {
-                    to_so: item.ma_to || null,
-                    dien_chinh_sach: item.dien_chinh_sach || null,
-                    ghi_chu: item.ghi_chu || null
-                };
-
-                let query = clientSB.from('hoc_sinh').update(payload).eq('ma_hoc_sinh', item.ma_hoc_sinh);
-                if (item.ma_lop) {
-                    query = query.eq('ma_lop', item.ma_lop);
-                }
-                const { error } = await query;
-                if (error) throw error;
-            }
-        }
-
-        alert(`Đã cập nhật thành công ${dsCanLuu.length} học sinh!`);
-        dongModalCapNhatHSTUExcel();
-
-        const lopHienTai = layMaLopQuanLyDangChon() || dsCanLuu[0]?.ma_lop || '';
-        if (lopHienTai && typeof loadDanhSachHocSinhTheoLop === 'function') {
-            await loadDanhSachHocSinhTheoLop(lopHienTai);
-        }
-    } catch (err) {
-        console.error('Lỗi cập nhật danh sách HS:', err);
-        alert('Có lỗi khi lưu dữ liệu: ' + (err?.message || err));
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = '💾 Lưu cập nhật vào CSDL';
-        }
-    }
-}
-
-// Chế độ 2: Xử lý khi dán từ Excel (STT | Mã lớp | Mã HS | Họ tên | Mã tổ | Hoàn cảnh đặc biệt | Ghi chú)
+// Chế độ 2: Xử lý khi dán / tải từ Excel
+// (STT | Mã lớp | Mã HS | Họ tên | Mã tổ |  Điện thoại LL | Chức vụ | Nhiệm vụ phụ trách | Diện chính sách | Ghi chú)
 function xuLyDuLieuDanExcelHS() {
     const rawText = document.getElementById('txt-paste-excel-hs')?.value || '';
     if (!rawText.trim()) {
@@ -11065,7 +11091,6 @@ function xuLyDuLieuDanExcelHS() {
     }
 
     const dsCSDL = layDanhSachHSCuaLopHienTai();
-    // Lập chỉ mục CSDL theo khóa: ma_lop + ma_hoc_sinh (và dự phòng theo ma_hoc_sinh nếu lớp trùng ngữ cảnh)
     const mapTheoLopVaMa = new Map();
     const mapTheoMaHS = new Map();
 
@@ -11094,7 +11119,6 @@ function xuLyDuLieuDanExcelHS() {
             ? tachDongExcelHoacCSV(line)
             : line.split('\t').map(c => c.trim());
 
-        // Bỏ qua dòng tiêu đề nếu người dùng copy cả header từ Excel
         const col0Lower = chuanHoaKeyHS(cols[0]);
         const col2Lower = chuanHoaKeyHS(cols[2]);
         if (
@@ -11109,8 +11133,11 @@ function xuLyDuLieuDanExcelHS() {
         const maHSExcel = cols[2] || '';
         // cols[3] là Họ và tên trên Excel -> bỏ qua, chỉ lấy tên từ CSDL
         const maToExcel = cols[4] || '';
-        const hoanCanhExcel = cols[5] || '';
-        const ghiChuExcel = cols[6] || '';
+        const dienthoaiExcel = cols[5] || '';
+        const chucVuExcel = cols[6] || '';
+        const nhiemVuExcel = cols[7] || '';
+        const dienChinhSachExcel = cols[8] || '';
+        const ghiChuExcel = cols[9] || '';
 
         const kLop = chuanHoaKeyHS(maLopExcel);
         const kMa = chuanHoaKeyHS(maHSExcel);
@@ -11139,9 +11166,12 @@ function xuLyDuLieuDanExcelHS() {
             idCSDL: hsCSDL?.id ?? null,
             ma_lop: hsCSDL ? String(hsCSDL.ma_lop ?? hsCSDL.lop ?? maLopExcel).trim() : maLopExcel,
             ma_hoc_sinh: hsCSDL ? String(hsCSDL.ma_hoc_sinh ?? hsCSDL.ma_hs ?? maHSExcel).trim() : maHSExcel,
-            ho_ten_csdl: hsCSDL ? String(hsCSDL.ho_ten ?? hsCSDL.ho_va_ten ?? '').trim() : '(Không khớp CSDL)',
+            ho_ten_csdl: hsCSDL ? String(hsCSDL.ho_va_ten ?? hsCSDL.ho_ten ?? '').trim() : '(Không khớp CSDL)',
             ma_to: maToExcel,
-            dien_chinh_sach: hoanCanhExcel,
+            dien_thoai_sll: dienthoaiExcel,
+            chuc_vu: chucVuExcel,
+            nhiem_vu_phu_trach: nhiemVuExcel,
+            dien_chinh_sach: dienChinhSachExcel,
             ghi_chu: ghiChuExcel,
             hopLe,
             lyDoLoi
@@ -11178,7 +11208,7 @@ function renderBangPreviewHS() {
     if (!tbody) return;
 
     if (dsDongPreviewHS.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:14px;color:#64748b;">Chưa có dữ liệu học sinh.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:14px;color:#64748b;">Chưa có dữ liệu học sinh.</td></tr>`;
         return;
     }
 
@@ -11200,7 +11230,22 @@ function renderBangPreviewHS() {
                         style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
                 </td>
                 <td style="border:1px solid #cbd5e1;padding:4px;">
-                    <input type="text" value="${escHtmlHS(row.dien_chinh_sach)}" ${row.hopLe ? '' : 'disabled'}
+                    <input type="text" value="${escHtmlHS(row.dien_toai_sll)}" placeholder="Điện thoại ll..." ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'dien_thoai_sll', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.chuc_vu)}" placeholder="Chức vụ..." ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'chuc_vu', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.nhiem_vu_phu_trach)}" placeholder="Nhiệm vụ phụ trách..." ${row.hopLe ? '' : 'disabled'}
+                        onchange="capNhatGiaTriDongPreview(${idx}, 'nhiem_vu_phu_trach', this.value)"
+                        style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
+                </td>
+                <td style="border:1px solid #cbd5e1;padding:4px;">
+                    <input type="text" value="${escHtmlHS(row.dien_chinh_sach)}" placeholder="Ghi có hoặc để trống"  ${row.hopLe ? '' : 'disabled'}
                         onchange="capNhatGiaTriDongPreview(${idx}, 'dien_chinh_sach', this.value)"
                         style="width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;">
                 </td>
@@ -11215,7 +11260,7 @@ function renderBangPreviewHS() {
     }).join('');
 }
 
-// 2. Lưu cập nhật vào CSDL (ghi vào cột to_so)
+// Lưu cập nhật vào bảng hoc_sinh
 async function luuCapNhatDanhSachHS() {
     const dsCanLuu = dsDongPreviewHS.filter(r => r.hopLe && r.ma_hoc_sinh);
     if (dsCanLuu.length === 0) {
@@ -11235,6 +11280,9 @@ async function luuCapNhatDanhSachHS() {
             for (const item of dsCanLuu) {
                 const payload = {
                     to_so: item.ma_to || null,
+                    dien_thoai_sll: item.dien_thoai_sll || null,
+                    chuc_vu: item.chuc_vu || null,
+                    nhiem_vu_phu_trach: item.nhiem_vu_phu_trach || null,
                     dien_chinh_sach: item.dien_chinh_sach || null,
                     ghi_chu: item.ghi_chu || null
                 };
@@ -11266,7 +11314,7 @@ async function luuCapNhatDanhSachHS() {
     }
 }
 
-// 3. Xuất file mẫu kèm dữ liệu cũ (đọc to_so)
+// Xuất file mẫu kèm dữ liệu cũ
 function taiMauExcelKemDuLieuCu() {
     const dsCSDL = layDanhSachHSCuaLopHienTai();
     if (!Array.isArray(dsCSDL) || dsCSDL.length === 0) {
@@ -11278,7 +11326,6 @@ function taiMauExcelKemDuLieuCu() {
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, '_');
 
-    // Nếu đã tải được thư viện XLSX thì xuất file .xlsx chia sẵn từng cột
     if (typeof XLSX !== 'undefined') {
         const rowsData = dsCSDL.map((hs, idx) => ({
             'STT': idx + 1,
@@ -11286,14 +11333,15 @@ function taiMauExcelKemDuLieuCu() {
             'Mã học sinh': String(hs.ma_hoc_sinh ?? hs.ma_hs ?? '').trim(),
             'Họ và tên': String(hs.ho_va_ten ?? hs.ho_ten ?? '').trim(),
             'Mã tổ': String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
-            'Chức vụ': String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
-            'Dien_chinh_sach': String(hs.dien_chinh_sach ?? hs.chinh_sach ?? '').trim(),
+            'Điện thoại LL': String(hs.dien_thoai_sll ?? hs.dien_thoai ?? hs.so_dien_thoai ?? '').trim(),
+            'Chức vụ': String(hs.chuc_vu ?? hs.chucvu ?? '').trim(),
+            'Nhiệm vụ phụ trách': String(hs.nhiem_vu_phu_trach ?? hs.nhiem_vu ?? '').trim(),
+            'Diện chính sách': String(hs.dien_chinh_sach ?? hs.chinh_sach ?? '').trim(),
             'Ghi chú': String(hs.ghi_chu ?? '').trim()
         }));
 
         const ws = XLSX.utils.json_to_sheet(rowsData);
 
-        // Ép cột "Mã học sinh" (cột C) sang kiểu text ('s') để giữ nguyên số 0 đầu / mã dài
         for (let r = 2; r <= rowsData.length + 1; r++) {
             const cellRef = `C${r}`;
             if (ws[cellRef]) {
@@ -11302,14 +11350,15 @@ function taiMauExcelKemDuLieuCu() {
             }
         }
 
-        // Đặt độ rộng cột dễ nhìn khi mở bằng Excel
         ws['!cols'] = [
             { wch: 6 },
             { wch: 12 },
             { wch: 18 },
             { wch: 28 },
             { wch: 10 },
+            { wch: 16 },
             { wch: 24 },
+            { wch: 20 },
             { wch: 28 }
         ];
 
@@ -11319,8 +11368,7 @@ function taiMauExcelKemDuLieuCu() {
         return;
     }
 
-    // Dự phòng nếu máy mất mạng / chưa tải được XLSX: xuất HTML-Excel (.xls) vẫn tách từng cột chuẩn
-    const headers = ['STT', 'Mã lớp', 'Mã học sinh', 'Họ và tên', 'Mã tổ', 'Hoàn cảnh đặc biệt', 'Ghi chú'];
+    const headers = ['STT', 'Mã lớp', 'Mã học sinh', 'Họ và tên', 'Mã tổ', 'Điện thoại sll', 'Chức vụ', 'Nhiệm vụ phụ trách', 'Diện chính sách', 'Ghi chú'];
     const bodyRows = dsCSDL.map((hs, idx) => {
         const vals = [
             idx + 1,
@@ -11328,6 +11376,9 @@ function taiMauExcelKemDuLieuCu() {
             String(hs.ma_hoc_sinh ?? hs.ma_hs ?? '').trim(),
             String(hs.ho_va_ten ?? hs.ho_ten ?? '').trim(),
             String(hs.to_so ?? hs.ma_to ?? hs.to ?? '').trim(),
+            String(hs.dien_thoai ?? hs.dien_thoai_sll ?? hs.so_dien_thoai ?? '').trim(),
+            String(hs.chuc_vu ?? hs.chucvu ?? '').trim(),
+            String(hs.nhiem_vu_phu_trach ?? hs.nhiem_vu ?? '').trim(),
             String(hs.dien_chinh_sach ?? hs.chinh_sach ?? '').trim(),
             String(hs.ghi_chu ?? '').trim()
         ];
