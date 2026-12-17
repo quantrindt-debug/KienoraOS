@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đăng nhập - Quản Lý Giáo dục</title>
+    <!-- Sử dụng Tailwind CSS qua CDN để tạo giao diện hiện đại, chuyên nghiệp -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #1d4ed8 100%);
+        }
+        /* Hiệu ứng kính mờ (Glassmorphism) chuẩn phong cách KienoraOS */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glass-input {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #ffffff;
+        }
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(59, 130, 246, 0.8);
+        }
+    </style>
+    <!-- Thư viện Supabase JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4 m-0">
+
+    <div class="glass-card p-8 rounded-2xl shadow-2xl w-full max-w-[420px] text-slate-100">
+        <!-- Logo / Tiêu đề thương hiệu -->
+         <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold tracking-wider text-blue-400">KienoraOS</h1>
+            <p class="text-sm text-slate-300 mt-2">Hệ thống Quản lý Trường học Thông minh</p>
+            <p class="text-sm text-slate-300 mt-2">Trường THPT Nguyễn Duy Trinh</p>
+        </div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-5">
+            <div class="form-group">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Tên đăng nhập / Tài khoản</label>
+                <input type="text" id="username" required placeholder="VD: c3ndtnl.nan.haitin" 
+                    class="glass-input w-full px-4 py-3 rounded-xl text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+            </div>
+
+            <div class="form-group">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Mật khẩu</label>
+                <input type="password" id="password" required placeholder="••••••••" 
+                    class="glass-input w-full px-4 py-3 rounded-xl text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+            </div>
+
+            <button type="submit" id="btnSubmit" class="btn-login w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl shadow-lg shadow-blue-600/40 transition-all duration-200 text-sm tracking-wide cursor-pointer">
+                Xác thực & Đăng nhập
+            </button>
+
+            <!-- Cấp lại mật khẩu qua email ở phía dưới 
+            <div class="pt-1 text-center">
+                <button type="button" onclick="toggleResetBox()" class="text-xs font-medium text-blue-300 hover:text-blue-200 underline cursor-pointer">
+                    Cấp lại mật khẩu qua email
+                </button>
+            </div>
+
+            <div id="resetPassBox" class="hidden rounded-xl bg-white/5 border border-white/10 p-3.5 space-y-3">
+                <div>
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                        Địa chỉ email đã đăng ký
+                    </label>
+                    <input type="email" id="resetEmail" placeholder="Nhập địa chỉ email của bạn"
+                        class="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                </div>
+                <button type="button" id="btnResetPass" onclick="handleResetPassword()"
+                    class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl transition-all text-xs cursor-pointer">
+                    Gửi mật khẩu mới qua email
+                </button>
+                <div id="reset-msg" class="text-center text-xs font-medium min-h-[18px]"></div>
+            </div>
+
+            <div id="error-msg" class="text-center text-xs font-medium text-rose-400 mt-3 min-h-[20px]"></div>
+        </form>
+
+        <div class="mt-8 pt-4 border-t border-white/10 text-center">
+            <p class="text-[11px] text-slate-400">&copy; 2026 KienoraOS Education Management System.</p>
+        </div>
+    </div>-->
+    
+   <script>
+
+        // Sử dụng cấu hình chuẩn từ dự án của bạn
+        const SUPABASE_URL = 'https://ywccbfpyilwdpokgllus.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_YShqjad87nsgJJTlTX5rbw_K5zO48Jr';
+        // Nếu có Edge Function / Webhook gửi mail tự động thì điền URL vào đây, để trống sẽ mở ứng dụng mail với email người dùng
+        const RESET_MAIL_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbyGBlMjfAqLvsNzapmO_HITCQNuEujnnAGwTmtzTI1gr95_BTrCXKPW30nbB7qeZZNVcQ/exec';
+        
+        // Đặt tên biến là 'db' để tránh hoàn toàn việc bị trùng lặp tên với thư viện gốc
+        const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        function toggleResetBox() {
+            const box = document.getElementById('resetPassBox');
+            const resetMsg = document.getElementById('reset-msg');
+
+            box.classList.toggle('hidden');
+            resetMsg.textContent = '';
+        }
+
+        function taoMatKhauMoi(length = 8) {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+            let pass = '';
+            for (let i = 0; i < length; i++) {
+                pass += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return pass;
+        }
+
+        async function handleResetPassword() {
+            const emailIn = document.getElementById('resetEmail').value.trim().toLowerCase();
+            const userIn = document.getElementById('username').value.trim();
+            const resetMsg = document.getElementById('reset-msg');
+            const btn = document.getElementById('btnResetPass');
+
+            if (!emailIn) {
+                resetMsg.className = 'text-center text-xs font-medium text-rose-400 min-h-[18px]';
+                resetMsg.textContent = 'Bạn nhập sai địa chỉ email cần liên hệ Admin nhà trường';
+                return;
+            }
+
+            btn.disabled = true;
+            resetMsg.className = 'text-center text-xs font-medium text-slate-300 min-h-[18px]';
+            resetMsg.textContent = 'Đang kiểm tra địa chỉ email...';
+
+            try {
+                let query = db.from('users').select('*');
+                if (userIn) {
+                    query = query.eq('ma_nhan_su', userIn);
+                }
+
+                const { data, error } = await query;
+                if (error) throw error;
+
+                const userRow = (data || []).find(
+                    (row) => String(row.email || '').trim().toLowerCase() === emailIn
+                );
+
+                if (!userRow) {
+                    resetMsg.className = 'text-center text-xs font-medium text-rose-400 min-h-[18px]';
+                    resetMsg.textContent = 'Bạn nhập sai địa chỉ email cần liên hệ Admin nhà trường';
+                    return;
+                }
+
+                const matKhauMoi = taoMatKhauMoi(8);
+                let updateQuery = db.from('users').update({
+                    mat_khau: matKhauMoi,
+                    trang_thai: true
+                });
+
+                if (userRow.id !== undefined && userRow.id !== null) {
+                    updateQuery = updateQuery.eq('id', userRow.id);
+                } else {
+                    updateQuery = updateQuery.eq('ma_nhan_su', userRow.ma_nhan_su);
+                }
+
+                const { error: updateErr } = await updateQuery;
+                if (updateErr) throw updateErr;
+
+                const emailNguoiDung = String(userRow.email || '').trim();
+                const subject = '[KienoraOS] Cấp lại mật khẩu đăng nhập';
+                const bodyText =
+                    `Xin chào ${userRow.ten_nhan_su || userRow.ma_nhan_su},\n\n` +
+                    `Tài khoản ${userRow.ma_nhan_su} đã được cấp mật khẩu mới trên hệ thống KienoraOS.\n` +
+                    `Mật khẩu mới: ${matKhauMoi}`;
+
+                if (RESET_MAIL_WEBHOOK_URL) {
+                    try {
+                        await fetch(RESET_MAIL_WEBHOOK_URL, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({
+                                to: emailNguoiDung,
+                                username: userRow.ma_nhan_su,
+                                fullName: userRow.ten_nhan_su || userRow.ma_nhan_su,
+                                newPassword: matKhauMoi,
+                                subject,
+                                message: bodyText
+                            })
+                        });
+
+                        resetMsg.className = 'text-center text-xs font-medium text-emerald-400 min-h-[18px]';
+                        resetMsg.textContent = `Đã cấp mật khẩu mới và gửi tới email ${emailNguoiDung}!`;
+                    } catch (mailErr) {
+                        console.error('Lỗi gọi webhook mail:', mailErr);
+                        resetMsg.className = 'text-center text-xs font-medium text-rose-400 min-h-[18px]';
+                        resetMsg.textContent = 'Không kết nối được tới dịch vụ gửi email. Vui lòng kiểm tra lại URL!';
+                    }
+                } else {
+                    window.location.href = `mailto:${encodeURIComponent(emailNguoiDung)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+                    resetMsg.className = 'text-center text-xs font-medium text-emerald-400 min-h-[18px]';
+                    resetMsg.textContent = `Đã cập nhật mật khẩu mới và mở email gửi tới ${emailNguoiDung}.`;
+                }
+
+                if (userRow.ma_nhan_su) {
+                    document.getElementById('username').value = userRow.ma_nhan_su;
+                }
+            } catch (err) {
+                console.error('Lỗi cấp lại mật khẩu:', err);
+                resetMsg.className = 'text-center text-xs font-medium text-rose-400 min-h-[18px]';
+                resetMsg.textContent = 'Lỗi cấp lại mật khẩu: ' + (err.message || err);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function handleLogin(event) {
+            event.preventDefault();
+            
+            const userIn = document.getElementById('username').value.trim();
+            const passIn = document.getElementById('password').value.trim();
+            const errorDiv = document.getElementById('error-msg');
+            
+            errorDiv.textContent = "Đang kiểm tra kết nối...";
+
+            try {
+                // Truy vấn vào bảng chứa dữ liệu người dùng
+                let { data, error } = await db
+                    .from('users')
+                    .select('*')
+                    .eq('ma_nhan_su', userIn)
+                    .eq('mat_khau', passIn);
+
+                if (error) throw error;
+
+                if (data && data.length > 0) {
+                    const users = data[0];
+                    
+                    // 1. Lưu toàn bộ thông tin user vào sessionStorage
+                    sessionStorage.setItem('currentUser', JSON.stringify(users));
+                    
+                    // 2. Đóng gói dữ liệu chuẩn theo đúng định dạng mà các trang con (như Quản lý hồ sơ học sinh) đang gọi
+                    // Sửa đoạn này trong file login.html:
+    const sessionData = {
+        username: users.ma_nhan_su,
+        fullName: users.ten_nhan_su,
+        roleName: users.quyen,
+        schoolCode: users.ma_truong || users.school_code || 'C3NDTNL.NAN', // Đổi giá trị mặc định thành mã trường của bạn
+        schoolName: users.ten_truong || users.school_name || 'Trường THPT Nguyễn Duy Trinh'
+    };
+                    // Lưu vào localStorage key 'kienora_user' để trang con nhận diện mượt mà
+                    localStorage.setItem('kienora_user', JSON.stringify(sessionData));
+                    
+                    // Dự phòng thêm các key bổ trợ cũ nếu cần
+                    localStorage.setItem('current_school_code', sessionData.schoolCode);
+                    localStorage.setItem('current_school_name', sessionData.schoolName);
+
+                    // Thông báo đăng nhập thành công kèm mã trường
+                    alert("Đăng nhập thành công!\nXin chào: " + users.ten_nhan_su + "\nMã trường: " + sessionData.schoolCode);
+                    
+                    // Chuyển hướng sang trang OS chính
+                    window.location.href = 'KienoraOS.html'; 
+                } else {
+                    errorDiv.textContent = "Sai mã nhân sự hoặc mật khẩu!";
+                }
+            } catch (err) {
+                console.error("Lỗi đăng nhập:", err.message);
+                errorDiv.textContent = "Lỗi kết nối CSDL: " + err.message;
+            }
+        }
+   </script>
+</body>
+</html>
