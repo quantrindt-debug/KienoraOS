@@ -600,10 +600,17 @@ async function fetchSchoolsConfigFromDatabase() {
   if (!baseCfg.url || !baseCfg.key) {
     try {
       const cachedCfg = JSON.parse(localStorage.getItem(SCHOOLS_CONFIG_CACHE_KEY) || "null");
-      if (cachedCfg && (!targetCodeWith1 || appendSchoolCodeSuffix(cachedCfg.school_code) === targetCodeWith1)) {
-        applySchoolConfigRecord(cachedCfg);
+      if (cachedCfg) {
+        if (!baseCfg.url && cachedCfg.supabase) baseCfg.url = String(cachedCfg.supabase).trim();
+        if (!baseCfg.key && cachedCfg.supabase_key) baseCfg.key = String(cachedCfg.supabase_key).trim();
+        if (!targetCodeWith1 || appendSchoolCodeSuffix(cachedCfg.school_code) === targetCodeWith1) {
+          applySchoolConfigRecord(cachedCfg);
+        }
       }
     } catch (_) {}
+  }
+
+  if (!baseCfg.url || !baseCfg.key) {
     return false;
   }
 
@@ -2334,7 +2341,11 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   await fetchSchoolsConfigFromDatabase();
 
-  const cfg = getSupabaseConfig();
+  let cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key) {
+    await fetchSchoolsConfigFromDatabase();
+    cfg = getSupabaseConfig();
+  }
   document.getElementById("sbUrl").value = cfg.url;
   document.getElementById("sbKey").value = cfg.key;
   document.getElementById("sbMode").value = cfg.mode;
