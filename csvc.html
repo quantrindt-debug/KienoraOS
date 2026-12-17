@@ -489,7 +489,12 @@ function applySchoolConfigRecord(rec) {
 
   if (code) SCHOOL_META.ma_truong = code;
   if (name) SCHOOL_META.ten_truong = name;
-  if (year) SCHOOL_META.nam_hoc = year;
+  if (year) {
+    const cleanYr = String(year).trim();
+    SCHOOL_META.nam_hoc = /^\d{8}$/.test(cleanYr)
+      ? `${cleanYr.slice(0, 4)}-${cleanYr.slice(4)}`
+      : cleanYr;
+  }
 
   if (sbUrl) localStorage.setItem("csvc_sb_url", sbUrl);
   if (sbKey) localStorage.setItem("csvc_sb_key", sbKey);
@@ -637,17 +642,28 @@ async function fetchSchoolsConfigFromDatabase() {
         )
       );
 
-      const matched =
-        allRows.find((r) => {
-          const cRaw = String(r.school_code || r.ma_truong || "").trim().toLowerCase();
-          const cWith1 = appendSchoolCodeSuffix(cRaw).toLowerCase();
-          return candidates.includes(cRaw) || candidates.includes(cWith1);
+      const codeMatches = allRows.filter((r) => {
+        const cRaw = String(r.school_code || r.ma_truong || "").trim().toLowerCase();
+        const cWith1 = appendSchoolCodeSuffix(cRaw).toLowerCase();
+        return candidates.includes(cRaw) || candidates.includes(cWith1);
+      });
+
+      const csvcPreferred =
+        codeMatches.find((r) => {
+          const term = String(r.default_term || r.hoc_ky || "").toLowerCase();
+          const yr = String(r.current_year || r.nam_hoc || "");
+          return term.includes("csvc") || yr.includes("2026");
         }) ||
+        allRows.find((r) => String(r.default_term || r.hoc_ky || "").toLowerCase().includes("csvc"));
+
+      const matched =
+        csvcPreferred ||
+        codeMatches[0] ||
         allRows.find((r) => {
           const n = String(r.school_name || r.ten_truong || "").trim().toLowerCase();
           return candidates.some((cand) => cand && n.includes(cand));
         }) ||
-        allRows.find((r) => Boolean((r.supabase || r.supabase_url) && (r.supabase_key || r.anon_key))) ||
+        allRows.find((r) => Boolean((r.supabase || r.supabase_url) || (r.supabase_key || r.anon_key))) ||
         allRows[0];
 
       if (matched) {
@@ -779,11 +795,20 @@ const DEFAULT_EQUIPMENT_BY_SUBJECT = {
 let currentSubjectKey = "ngu_van";
 let currentRows = [];
 
+const DEFAULT_SUPABASE_CONFIG = {
+  url: "https://jrhfbzwhrinzedxjmdvt.supabase.co",
+  key: "sb_publishable_GiQLw6Ah5AxF7bWmL1E7sQ_S6Epx8KZ",
+  mode: "per_subject"
+};
+
 function getSupabaseConfig() {
+  const lsUrl = (localStorage.getItem("csvc_sb_url") || "").trim();
+  const lsKey = (localStorage.getItem("csvc_sb_key") || "").trim();
+  const lsMode = (localStorage.getItem("csvc_sb_mode") || "").trim();
   return {
-    url: (localStorage.getItem("csvc_sb_url") || "").trim(),
-    key: (localStorage.getItem("csvc_sb_key") || "").trim(),
-    mode: localStorage.getItem("csvc_sb_mode") || "per_subject"
+    url: lsUrl || String(DEFAULT_SUPABASE_CONFIG.url || "").trim(),
+    key: lsKey || String(DEFAULT_SUPABASE_CONFIG.key || "").trim(),
+    mode: lsMode || DEFAULT_SUPABASE_CONFIG.mode || "per_subject"
   };
 }
 
