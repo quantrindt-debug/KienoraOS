@@ -1,0 +1,2575 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản lý CSVC & Thiết bị dạy học - THPT Nguyễn Duy Trinh (503028)</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    body { background: #f4f7fb; font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; color: #1f2937; }
+    .topbar { background: #0a3d62; color: #fff; }
+    .topbar .navbar-brand { color: #fff; font-weight: 700; font-size: 15px; }
+    .info-bar { background: #eef6ff; border: 1px solid #bcd9f5; color: #0a3d62; }
+    .table-wrap { background: #fff; border: 1px solid #dbe3ee; border-radius: 6px; overflow: auto; max-height: 68vh; }
+    table.inv-table { margin-bottom: 0; border-collapse: collapse; width: 100%; }
+    table.inv-table thead th {
+      position: sticky; top: 0; z-index: 2;
+      background: #1e3a5f; color: #fff; text-align: center; vertical-align: middle;
+      border: 1px solid #355075; font-size: 12px; padding: 6px 5px;
+    }
+    table.inv-table td { border: 1px solid #d5dce6; padding: 4px 6px; vertical-align: middle; }
+    table.inv-table tr.group-row td { background: #eaf2fb; font-weight: 700; color: #0a3d62; }
+    table.inv-table input.cell-input {
+      width: 100%; border: 1px solid transparent; background: transparent;
+      padding: 2px 4px; font-size: 12.5px; border-radius: 3px;
+    }
+    table.inv-table input.cell-input:focus {
+      outline: none; border-color: #2563eb; background: #fff; box-shadow: 0 0 0 2px rgba(37,99,235,.15);
+    }
+    table.inv-table input.num-input { text-align: right; }
+    .badge-status { font-size: 11px; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: #fff; font-size: 11px; }
+      .no-print { display: none !important; }
+      .table-wrap { max-height: none; overflow: visible; border: none; }
+      table.inv-table thead th { background: #e5e7eb !important; color: #000 !important; border: 1px solid #000; position: static; }
+      table.inv-table td { border: 1px solid #000; }
+      table.inv-table input.cell-input { border: none !important; background: transparent !important; padding: 0; }
+      .print-header { display: block !important; }
+      .print-sigs { display: flex !important; justify-content: space-around; margin-top: 24px; text-align: center; font-weight: 600; }
+    }
+    .print-header, .print-sigs { display: none; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg topbar px-3 py-2 no-print">
+  <span class="navbar-brand">🏫 QLGD – CSVC &amp; Thiết bị dạy học tối thiểu</span>
+  <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+    <span class="small text-light">Tài khoản:</span>
+    <select id="roleSelect" class="form-select form-select-sm" style="width:auto">
+      <option value="ky_thuat_toi_cao">Kỹ thuật tối cao (Toàn quyền)</option>
+      <option value="admin">Admin trường (3028 - Toàn quyền)</option>
+      <option value="to_truong">Tổ trưởng chuyên môn</option>
+      <option value="nhom_truong">Nhóm trưởng bộ môn</option>
+      <option value="thanh_vien">Thành viên (chỉ sửa môn được giao)</option>
+    </select>
+    <button id="permModalBtn" class="btn btn-sm btn-info text-dark fw-semibold" onclick="openTeacherPermModal()">🔐 Phân quyền nhóm môn</button>
+    <button class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#supabaseModal">⚙ Cấu hình Supabase</button>
+    <button class="btn btn-sm btn-outline-light" onclick="openSqlModal()">🧾 Xem SQL tạo bảng</button>
+  </div>
+</nav>
+
+<div class="container-fluid px-3 py-2">
+  <div class="info-bar small mb-2 px-2 py-1 rounded d-flex justify-content-between flex-wrap gap-2 no-print">
+    <div>
+      <strong>THPT Nguyễn Duy Trinh</strong> <span class="text-muted">(mã 503028)</span>
+      · Năm học: <strong>2026-2027</strong>
+      · Điểm trường: <strong>Điểm chính</strong>
+      · Bảng hiện tại: <code id="currentTableBadge">csvc_ngu_van</code>
+    </div>
+    <div id="permSummaryBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle">Quyền hiện tại: Toàn bộ môn</div>
+      <div id="syncStatus" class="text-muted">Chế độ: Lưu cục bộ (localStorage)</div>
+  </div>
+
+  <!-- Thanh điều khiển -->
+  <div class="bg-white border rounded p-2 mb-2 d-flex flex-wrap gap-2 align-items-center justify-content-between no-print">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <label class="fw-semibold mb-0">Môn / Mục:</label>
+      <select id="subjectSelect" class="form-select form-select-sm" style="min-width: 280px;"></select>
+      <input id="searchInput" type="text" class="form-control form-control-sm" style="width: 210px;" placeholder="🔍 Tìm tên thiết bị, nhóm..." />
+      <select id="gradeFilter" class="form-select form-select-sm" style="width: 115px;">
+        <option value="">Tất cả khối</option>
+        <option value="10">Khối 10</option>
+        <option value="11">Khối 11</option>
+        <option value="12">Khối 12</option>
+      </select>
+    </div>
+
+    <div class="d-flex flex-wrap gap-1">
+      <button class="btn btn-sm btn-outline-primary" onclick="handleReloadFromDB()">🔄 Tải từ bảng</button>
+      <button class="btn btn-sm btn-success" onclick="handleAddRow()">➕ Thêm dòng</button>
+      <button class="btn btn-sm btn-primary" onclick="handleSaveTable()">💾 Lưu cập nhật vào bảng</button>
+      <div class="btn-group">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">📤 Xuất dữ liệu</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><a class="dropdown-item" href="#" onclick="handleExport('xlsx'); return false;">Xuất Excel (.xlsx)</a></li>
+          <li><a class="dropdown-item" href="#" onclick="handleExport('csv'); return false;">Xuất CSV (UTF-8 cho Excel)</a></li>
+          <li><a class="dropdown-item" href="#" onclick="handleExport('json'); return false;">Xuất JSON</a></li>
+        </ul>
+      </div>
+      <label class="btn btn-sm btn-outline-dark mb-0">
+        📥 Nhập Excel
+        <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" hidden onchange="handleImportExcel(event)" />
+      </label>
+      <button class="btn btn-sm btn-outline-success" onclick="window.print()">🖨 In biểu</button>
+    </div>
+  </div>
+
+  <!-- Header khi in -->
+  <div class="print-header mb-2">
+    <div class="d-flex justify-content-between fw-bold">
+      <span>THPT Nguyễn Duy Trinh (mã 503028)</span>
+      <span>Năm học 2026-2027</span>
+    </div>
+    <h5 class="text-center fw-bold my-1" id="printTitle">BIỂU KIỂM KÊ THIẾT BỊ DẠY HỌC</h5>
+    <div class="text-center small">Điểm trường: Điểm chính</div>
+  </div>
+
+  <!-- Bảng dữ liệu chính -->
+  <div class="table-wrap">
+    <table class="inv-table">
+      <thead>
+        <tr>
+          <th style="width:4%">TT</th>
+          <th style="width:32%">Tên thiết bị</th>
+          <th style="width:8%">Dùng cho</th>
+          <th style="width:7%">Đơn vị</th>
+          <th style="width:11%">Định mức (thông tư)</th>
+          <th style="width:7%">Khối lớp</th>
+          <th style="width:7%">Hiện có đầu năm</th>
+          <th style="width:8%">Bổ sung trong năm 2026</th>
+          <th style="width:12%">Ghi chú</th>
+          <th style="width:4%" class="no-print">Xóa</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <!-- Thống kê nhanh -->
+  <div class="d-flex justify-content-between align-items-center small text-muted mt-2 no-print flex-wrap gap-2">
+    <div id="tableSummary">Tổng số dòng: 0</div>
+    <div>Mọi thay đổi <em>Hiện có</em>, <em>Bổ sung trong năm</em>, <em>Ghi chú</em> được lưu vào <code>localStorage</code> và đồng bộ lên Supabase khi đã cấu hình.</div>
+  </div>
+
+  <!-- Chữ ký khi in -->
+  <div class="print-sigs">
+    <div>NGƯỜI KIỂM KÊ<br><span class="fw-normal small">(Ký, ghi rõ họ tên)</span></div>
+    <div>TỔ TRƯỞNG CHUYÊN MÔN<br><span class="fw-normal small">(Ký, ghi rõ họ tên)</span></div>
+    <div>HIỆU TRƯỞNG<br><span class="fw-normal small">(Ký, đóng dấu)</span></div>
+  </div>
+</div>
+
+<!-- Modal Cấu hình Supabase -->
+<div class="modal fade" id="supabaseModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">⚙ Cấu hình kết nối Supabase</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Supabase Project URL</label>
+          <input id="sbUrl" type="text" class="form-control form-control-sm" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Anon Public Key</label>
+          <textarea id="sbKey" class="form-control form-control-sm" rows="3" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Chế độ bảng</label>
+          <select id="sbMode" class="form-select form-select-sm">
+            <option value="per_subject">Bảng riêng theo từng môn (csvc_&lt;mon&gt;)</option>
+            <option value="single">1 bảng chung (csvc_inventory_items)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer py-2">
+        <button class="btn btn-sm btn-outline-danger" onclick="clearSupabaseConfig()">Xóa cấu hình</button>
+        <button class="btn btn-sm btn-primary" onclick="saveSupabaseConfig()">Lưu cấu hình &amp; Tải dữ liệu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Modal Phân quyền giáo viên nhập theo nhóm môn -->
+<div class="modal fade" id="teacherPermModal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header py-2 bg-light">
+        <h6 class="modal-title fw-bold">🔐 Phân quyền giáo viên nhập liệu theo nhóm môn</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info py-2 small mb-3">
+          <strong>Chế độ hoạt động:</strong> Danh sách giáo viên được tải từ <strong>bảng dữ liệu</strong> (tự dò các bảng giáo viên trên Supabase như <code>giao_vien</code>, <code>teachers</code>, <code>nhan_su</code>, <code>can_bo_giao_vien</code> hoặc bảng phân quyền, có dự phòng danh sách mẫu/cục bộ). Khi <strong>không đăng nhập qua trang cha KienoraOS</strong>, ứng dụng giữ nguyên cơ chế nhập/lưu trực tiếp qua REST API như cũ. Nếu mở qua <strong>KienoraOS</strong> (<code>postMessage</code> / query / session), ứng dụng tự nhận phiên đăng nhập từ trang cha.
+        </div>
+
+        <div class="row g-2 align-items-end bg-light border rounded p-2 mb-3">
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold mb-1">Chọn giáo viên từ bảng (hoặc danh sách đã phân quyền)</label>
+            <div class="d-flex gap-1">
+              <select id="tableTeacherSelect" class="form-select form-select-sm" onchange="handlePickTeacherFromTable(this.value)">
+                <option value="">-- Chọn giáo viên từ bảng --</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="loadTeachersFromDatabaseTable(true)">🔄 Tải lại bảng GV</button>
+            </div>
+            <div id="teacherTableSourceInfo" class="form-text small">Nguồn bảng GV: Đang kiểm tra...</div>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label small fw-semibold mb-1">Tên giáo viên / Tổ - Nhóm chuyên môn</label>
+            <input id="permTeacherName" type="text" class="form-control form-control-sm" placeholder="Chọn từ bảng GV hoặc nhập tay..." />
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Mã GV / Tổ chuyên môn</label>
+            <input id="permTeacherCode" type="text" class="form-control form-control-sm" placeholder="VD: GV012 / Tổ Tin" />
+          </div>
+
+          <div class="col-12 mt-2">
+            <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
+              <label class="form-label small fw-semibold mb-0">Các nhóm môn được phép nhập liệu:</label>
+              <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="toggleAllPermSubjects(true)">Chọn tất cả</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="toggleAllPermSubjects(false)">Bỏ chọn tất cả</button>
+              </div>
+            </div>
+            <div id="permSubjectCheckboxes" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-1 bg-white border rounded p-2" style="max-height: 200px; overflow-y: auto;"></div>
+          </div>
+
+          <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+            <div id="kienoraBridgeStatus" class="small text-muted">KienoraOS: Chế độ độc lập / API trực tiếp như cũ</div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetPermForm()">Làm mới form</button>
+              <button type="button" class="btn btn-sm btn-success" onclick="saveTeacherPermissionItem()">💾 Lưu phân quyền giáo viên</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive border rounded" style="max-height: 250px; overflow-y: auto;">
+          <table class="table table-sm table-bordered table-hover mb-0 align-middle">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th style="width:5%" class="text-center">STT</th>
+                <th style="width:24%">Giáo viên</th>
+                <th style="width:16%">Mã / Tổ</th>
+                <th style="width:39%">Nhóm môn được phép nhập</th>
+                <th style="width:16%" class="text-center">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="permTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-sm btn-primary" onclick="applyAndClosePermModal()">Áp dụng &amp; Đóng</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal SQL -->
+<div class="modal fade" id="sqlModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">🧾 SQL tạo bảng chuẩn cho môn hiện tại</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <pre id="sqlPreview" class="bg-light p-2 border rounded small" style="max-height:55vh; overflow:auto;"></pre>
+      </div>
+      <div class="modal-footer py-2">
+        <button class="btn btn-sm btn-primary" onclick="copySql()">Sao chép SQL</button>
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Đóng</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const SCHOOL_META = {
+  ma_truong: appendSchoolCodeSuffix("503028"),
+  ten_truong: "THPT Nguyễn Duy Trinh",
+  nam_hoc: "2026-2027",
+  diem_truong: "Điểm chính"
+};
+
+const SCHOOLS_CONFIG_CACHE_KEY = "csvc_schools_config_cache_v1";
+
+function appendSchoolCodeSuffix(codeVal) {
+  const clean = String(codeVal ?? "").trim();
+  if (!clean) return "";
+  return clean.endsWith("1") ? clean : `${clean}1`;
+}
+
+
+let kienoraSession = null;
+
+function initSessionData() {
+  try {
+    const rawSession =
+      localStorage.getItem("kienora_user") ||
+      localStorage.getItem("kienora_session") ||
+      sessionStorage.getItem("currentUser");
+
+    let parsedCode = "";
+    let parsedName = "";
+    let parsedYear = "";
+    let parsedRole = "";
+    let parsedMaNs = "";
+    let parsedFullName = "";
+    let parsedSubjects = null;
+
+    if (rawSession) {
+      const uData = JSON.parse(rawSession);
+      parsedMaNs = String(uData.username || uData.ma_nhan_su || uData.maNhanSu || "").trim();
+      parsedFullName = String(
+        uData.fullName ||
+        uData.ho_va_ten ||
+        uData.name ||
+        uData.tenGiaoVien ||
+        uData.hoTen ||
+        uData.tenNhanSu ||
+        uData.ten_gv ||
+        uData.ten_nhan_su ||
+        ""
+      ).trim();
+      parsedRole = String(uData.roleName || uData.vaiTro || uData.quyen || "").trim();
+      parsedCode = String(
+        uData.schoolCode ||
+        uData.maTruong ||
+        uData.ma_truong ||
+        localStorage.getItem("current_school_code") ||
+        ""
+      ).trim();
+      parsedName = String(
+        uData.schoolName ||
+        uData.tenTruong ||
+        uData.ten_truong ||
+        localStorage.getItem("current_school_name") ||
+        ""
+      ).trim();
+      parsedYear = String(uData.current_year || uData.namHoc || uData.nam_hoc || "").trim();
+      parsedSubjects = Array.isArray(uData.subjects)
+        ? uData.subjects
+        : (Array.isArray(uData.nhom_mon) ? uData.nhom_mon : null);
+    } else {
+      parsedMaNs = String(
+        localStorage.getItem("maNhanSu") ||
+        localStorage.getItem("taiKhoan") ||
+        localStorage.getItem("user") ||
+        ""
+      ).trim();
+      parsedFullName = String(
+        localStorage.getItem("hoVaTen") ||
+        localStorage.getItem("fullName") ||
+        localStorage.getItem("tenGiaoVien") ||
+        ""
+      ).trim();
+      parsedRole = String(localStorage.getItem("vaiTro") || localStorage.getItem("quyen") || "").trim();
+      parsedCode = String(
+        localStorage.getItem("current_school_code") ||
+        localStorage.getItem("school_code") ||
+        localStorage.getItem("csvc_school_code") ||
+        ""
+      ).trim();
+      parsedName = String(
+        localStorage.getItem("current_school_name") ||
+        localStorage.getItem("school_name") ||
+        localStorage.getItem("csvc_school_name") ||
+        ""
+      ).trim();
+    }
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qCode = params.get("school_code") || params.get("maTruong") || params.get("ma_truong") || "";
+      const qName = params.get("school_name") || params.get("tenTruong") || params.get("ten_truong") || "";
+      const qYear = params.get("current_year") || params.get("namHoc") || params.get("nam_hoc") || "";
+      const qMaNs = params.get("maNhanSu") || params.get("ma_nhan_su") || params.get("username") || "";
+      const qTen = params.get("fullName") || params.get("ho_va_ten") || params.get("teacher_name") || "";
+      const qRole = params.get("role") || params.get("roleName") || params.get("quyen") || "";
+      if (qCode.trim()) parsedCode = qCode.trim();
+      if (qName.trim()) parsedName = qName.trim();
+      if (qYear.trim()) parsedYear = qYear.trim();
+      if (qMaNs.trim()) parsedMaNs = qMaNs.trim();
+      if (qTen.trim()) parsedFullName = qTen.trim();
+      if (qRole.trim()) parsedRole = qRole.trim();
+    } catch (_) {}
+
+    try {
+      if (window.parent && window.parent !== window && window.parent.currentSession) {
+        const ps = window.parent.currentSession;
+        const pCode =
+          ps.maTruong ||
+          ps.school?.maTruong ||
+          ps.school?.school_code ||
+          ps.school?.ma_truong ||
+          ps.user?.schoolCode ||
+          ps.user?.school_code ||
+          ps.user?.ma_truong ||
+          ps.user?.maTruong ||
+          "";
+        const pName =
+          ps.school?.tenTruong ||
+          ps.school?.school_name ||
+          ps.school?.ten_truong ||
+          ps.user?.schoolName ||
+          ps.user?.school_name ||
+          ps.user?.ten_truong ||
+          ps.user?.tenTruong ||
+          "";
+        const pYear =
+          ps.namHoc ||
+          ps.nam_hoc ||
+          ps.current_year ||
+          ps.school?.namHoc ||
+          ps.school?.nam_hoc ||
+          ps.school?.current_year ||
+          "";
+        const pMaNs = ps.maNhanSu || ps.user?.maNhanSu || ps.user?.ma_nhan_su || ps.user?.username || "";
+        const pNameUser =
+          ps.hoVaTen ||
+          ps.user?.fullName ||
+          ps.user?.ho_va_ten ||
+          ps.user?.name ||
+          ps.user?.tenNhanSu ||
+          "";
+        const pRole = ps.vaiTro || ps.user?.roleName || ps.user?.quyen || ps.user?.role || "";
+        if (String(pCode).trim()) parsedCode = String(pCode).trim();
+        if (String(pName).trim()) parsedName = String(pName).trim();
+        if (String(pYear).trim()) parsedYear = String(pYear).trim();
+        if (String(pMaNs).trim()) parsedMaNs = String(pMaNs).trim();
+        if (String(pNameUser).trim()) parsedFullName = String(pNameUser).trim();
+        if (String(pRole).trim()) parsedRole = String(pRole).trim();
+      }
+    } catch (_) {}
+
+    if (parsedCode) SCHOOL_META.ma_truong = appendSchoolCodeSuffix(parsedCode);
+    if (parsedName) SCHOOL_META.ten_truong = parsedName;
+    if (parsedYear) SCHOOL_META.nam_hoc = parsedYear;
+
+    if (parsedMaNs || parsedFullName || parsedRole || parsedCode) {
+      kienoraSession = {
+        authenticated: Boolean(parsedMaNs || parsedFullName || parsedCode),
+        maTruong: SCHOOL_META.ma_truong,
+        tenTruong: SCHOOL_META.ten_truong,
+        maNhanSu: parsedMaNs,
+        username: parsedMaNs,
+        teacher_name: parsedFullName || parsedMaNs || "Nhân sự",
+        teacher_code: parsedMaNs,
+        role: parsedRole || "Giáo viên",
+        subjects: parsedSubjects
+      };
+    }
+  } catch (e) {
+    console.error("Lỗi đọc session:", e);
+  }
+}
+
+function syncSchoolMetaFromSessionAndStorage() {
+  initSessionData();
+}
+
+initSessionData();
+
+function resolveTargetSchoolCode() {
+  initSessionData();
+  if (kienoraSession && kienoraSession.maTruong) {
+    return String(kienoraSession.maTruong).trim();
+  }
+  return SCHOOL_META.ma_truong;
+}
+
+function applySchoolConfigRecord(rec) {
+  if (!rec || typeof rec !== "object") return false;
+  const code = appendSchoolCodeSuffix(String(rec.school_code || rec.ma_truong || "").trim());
+  const name = String(rec.school_name || rec.ten_truong || "").trim();
+  const sbUrl = String(rec.supabase || rec.supabase_url || rec.url || "").trim();
+  const sbKey = String(rec.supabase_key || rec.anon_key || rec.api_key || rec.key || "").trim();
+  const year = String(rec.current_year || rec.nam_hoc || "").trim();
+
+  if (code) SCHOOL_META.ma_truong = code;
+  if (name) SCHOOL_META.ten_truong = name;
+  if (year) {
+    const cleanYr = String(year).trim();
+    SCHOOL_META.nam_hoc = /^\d{8}$/.test(cleanYr)
+      ? `${cleanYr.slice(0, 4)}-${cleanYr.slice(4)}`
+      : cleanYr;
+  }
+
+  if (sbUrl) localStorage.setItem("csvc_sb_url", sbUrl);
+  if (sbKey) localStorage.setItem("csvc_sb_key", sbKey);
+  if (code) localStorage.setItem("current_school_code", code);
+  if (name) localStorage.setItem("current_school_name", name);
+
+  try {
+    localStorage.setItem(SCHOOLS_CONFIG_CACHE_KEY, JSON.stringify({
+      school_code: SCHOOL_META.ma_truong,
+      school_name: SCHOOL_META.ten_truong,
+      supabase: sbUrl || getSupabaseConfig().url,
+      supabase_key: sbKey || getSupabaseConfig().key,
+      current_year: SCHOOL_META.nam_hoc,
+      updated_at: new Date().toISOString()
+    }));
+  } catch (_) {}
+
+  const urlInput = document.getElementById("sbUrl");
+  const keyInput = document.getElementById("sbKey");
+  if (urlInput && sbUrl) urlInput.value = sbUrl;
+  if (keyInput && sbKey) keyInput.value = sbKey;
+
+  updateSchoolHeaderUI();
+  return Boolean(sbUrl || sbKey || name || year);
+}
+
+function updateSchoolHeaderUI() {
+  document.title = `Quản lý CSVC & Thiết bị dạy học - ${SCHOOL_META.ten_truong} (${SCHOOL_META.ma_truong})`;
+  const infoBarFirstDiv = document.querySelector(".info-bar > div:first-child");
+  if (infoBarFirstDiv) {
+    const tbl = getTableName(currentSubjectKey);
+    infoBarFirstDiv.innerHTML =
+      `<strong>${escapeHtml(SCHOOL_META.ten_truong)}</strong> <span class="text-muted">(mã ${escapeHtml(SCHOOL_META.ma_truong)})</span>` +
+      ` · Năm học: <strong>${escapeHtml(SCHOOL_META.nam_hoc)}</strong>` +
+      ` · Điểm trường: <strong>${escapeHtml(SCHOOL_META.diem_truong)}</strong>` +
+      ` · Bảng hiện tại: <code id="currentTableBadge">${escapeHtml(tbl)}</code>`;
+  }
+  const printSchoolLine = document.querySelector(".print-header > div:first-child");
+  if (printSchoolLine) {
+    printSchoolLine.innerHTML =
+      `<span>${escapeHtml(SCHOOL_META.ten_truong)} (mã ${escapeHtml(SCHOOL_META.ma_truong)})</span>` +
+      `<span>Năm học ${escapeHtml(SCHOOL_META.nam_hoc)}</span>`;
+  }
+}
+
+async function fetchSchoolsConfigFromDatabase() {
+  const rawTargetCode = resolveTargetSchoolCode();
+  const targetCodeWith1 = appendSchoolCodeSuffix(rawTargetCode);
+  const statusEl = document.getElementById("syncStatus");
+
+  let baseCfg = getSupabaseConfig();
+
+  // Nếu csvc_sb_url / csvc_sb_key chưa có, thử dò từ parent / session / localStorage các khóa phổ biến
+  if (!baseCfg.url || !baseCfg.key) {
+    try {
+      const ps = (window.parent && window.parent !== window) ? (window.parent.currentSession || window.parent) : null;
+      const pUrl = ps?.supabaseUrl || ps?.supabase_url || ps?.dbUrl || ps?.sbUrl || ps?.school?.supabase || ps?.school?.supabase_url || "";
+      const pKey = ps?.supabaseKey || ps?.supabase_key || ps?.anonKey || ps?.sbKey || ps?.school?.supabase_key || ps?.school?.anon_key || "";
+      if (pUrl && pKey) {
+        baseCfg = { url: String(pUrl).trim(), key: String(pKey).trim(), mode: baseCfg.mode };
+      }
+    } catch (_) {}
+  }
+
+  if (!baseCfg.url || !baseCfg.key) {
+    try {
+      const lsUrl =
+        localStorage.getItem("supabase_url") ||
+        localStorage.getItem("sb_url") ||
+        localStorage.getItem("kienora_sb_url") ||
+        sessionStorage.getItem("supabase_url") ||
+        sessionStorage.getItem("sb_url") ||
+        "";
+      const lsKey =
+        localStorage.getItem("supabase_key") ||
+        localStorage.getItem("sb_key") ||
+        localStorage.getItem("kienora_anon_key") ||
+        sessionStorage.getItem("supabase_key") ||
+        sessionStorage.getItem("sb_key") ||
+        "";
+      if (lsUrl && lsKey) {
+        baseCfg = { url: String(lsUrl).trim(), key: String(lsKey).trim(), mode: baseCfg.mode };
+      }
+    } catch (_) {}
+  }
+
+  if (!baseCfg.url || !baseCfg.key) {
+    try {
+      const cachedCfg = JSON.parse(localStorage.getItem(SCHOOLS_CONFIG_CACHE_KEY) || "null");
+      if (cachedCfg) {
+        baseCfg = {
+          url: String(cachedCfg.supabase || "").trim(),
+          key: String(cachedCfg.supabase_key || "").trim(),
+          mode: baseCfg.mode
+        };
+      }
+    } catch (_) {}
+  }
+
+  try {
+    const regUrl = (window.KIENORA_CONFIG_DB_URL || sessionStorage.getItem("schools_config_sb_url") || "").trim();
+    const regKey = (window.KIENORA_CONFIG_DB_KEY || sessionStorage.getItem("schools_config_sb_key") || "").trim();
+    if (regUrl && regKey) {
+      baseCfg = { url: regUrl, key: regKey, mode: baseCfg.mode };
+    }
+  } catch (_) {}
+
+  if (!baseCfg.url || !baseCfg.key) {
+    try {
+      const cachedCfg = JSON.parse(localStorage.getItem(SCHOOLS_CONFIG_CACHE_KEY) || "null");
+      if (cachedCfg) {
+        if (!baseCfg.url && cachedCfg.supabase) baseCfg.url = String(cachedCfg.supabase).trim();
+        if (!baseCfg.key && cachedCfg.supabase_key) baseCfg.key = String(cachedCfg.supabase_key).trim();
+        if (!targetCodeWith1 || appendSchoolCodeSuffix(cachedCfg.school_code) === targetCodeWith1) {
+          applySchoolConfigRecord(cachedCfg);
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (!baseCfg.url || !baseCfg.key) {
+    return false;
+  }
+
+  try {
+    if (statusEl) statusEl.textContent = `Đang đọc API & cấu hình từ bảng schools_config (mã ${targetCodeWith1 || rawTargetCode})...`;
+    const baseUrl = `${baseCfg.url.replace(/\/+$/, "")}/rest/v1/schools_config`;
+    const headers = {
+      apikey: baseCfg.key,
+      Authorization: `Bearer ${baseCfg.key}`,
+      Accept: "application/json"
+    };
+
+    // Lấy toàn bộ bản ghi từ bảng schools_config để đối chiếu mã trường (kèm hậu tố '1')
+    const res = await fetch(`${baseUrl}?select=*&limit=200`, { headers });
+    if (!res.ok) throw new Error(`schools_config ${res.status}`);
+    const allRows = await res.json();
+
+    if (Array.isArray(allRows) && allRows.length > 0) {
+      const candidates = Array.from(
+        new Set(
+          [targetCodeWith1, rawTargetCode, String(rawTargetCode || "").replace(/1+$/, "")]
+            .map((s) => String(s || "").trim().toLowerCase())
+            .filter(Boolean)
+        )
+      );
+
+      const codeMatches = allRows.filter((r) => {
+        const cRaw = String(r.school_code || r.ma_truong || "").trim().toLowerCase();
+        const cWith1 = appendSchoolCodeSuffix(cRaw).toLowerCase();
+        return candidates.includes(cRaw) || candidates.includes(cWith1);
+      });
+
+      const csvcPreferred =
+        codeMatches.find((r) => {
+          const term = String(r.default_term || r.hoc_ky || "").toLowerCase();
+          const yr = String(r.current_year || r.nam_hoc || "");
+          return term.includes("csvc") || yr.includes("2026");
+        }) ||
+        allRows.find((r) => String(r.default_term || r.hoc_ky || "").toLowerCase().includes("csvc"));
+
+      const matched =
+        csvcPreferred ||
+        codeMatches[0] ||
+        allRows.find((r) => {
+          const n = String(r.school_name || r.ten_truong || "").trim().toLowerCase();
+          return candidates.some((cand) => cand && n.includes(cand));
+        }) ||
+        allRows.find((r) => Boolean((r.supabase || r.supabase_url) || (r.supabase_key || r.anon_key))) ||
+        allRows[0];
+
+      if (matched) {
+        applySchoolConfigRecord(matched);
+        if (statusEl) {
+          statusEl.textContent = `Đã lấy API từ schools_config cho mã ${SCHOOL_META.ma_truong} (${SCHOOL_META.ten_truong})`;
+        }
+        return true;
+      }
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `Không đọc được schools_config (${err.message}), dùng cấu hình hiện tại`;
+    }
+  }
+
+  return false;
+}
+
+const SUBJECT_CATALOG_META = {
+  ngu_van: { label: "THPT – Ngữ văn", table: "csvc_ngu_van" },
+  toan: { label: "THPT – Toán", table: "csvc_toan" },
+  ngoai_ngu: { label: "THPT – Ngoại ngữ", table: "csvc_ngoai_ngu" },
+  gdtc: { label: "THPT – Giáo dục thể chất", table: "csvc_gdtc" },
+  lich_su: { label: "THPT – Lịch sử", table: "csvc_lich_su" },
+  dia_ly: { label: "THPT – Địa lý", table: "csvc_dia_ly" },
+  gdkt_phap_luat: { label: "THPT – Giáo dục Kinh tế - Pháp luật", table: "csvc_gdkt_phap_luat" },
+  vat_ly: { label: "THPT – Vật lý", table: "csvc_vat_ly" },
+  hoa_hoc: { label: "THPT – Hóa học", table: "csvc_hoa_hoc" },
+  sinh_hoc: { label: "THPT – Sinh học", table: "csvc_sinh_hoc" },
+  tin_hoc: { label: "THPT – Tin học", table: "csvc_tin_hoc" },
+  cong_nghe: { label: "THPT – Công nghệ", table: "csvc_cong_nghe_cong_nghiep" },
+  am_nhac: { label: "THPT – Âm nhạc", table: "csvc_am_nhac" },
+  mi_thuat: { label: "THPT – Mĩ thuật", table: "csvc_mi_thuat" },
+  hdtn_huong_nghiep: { label: "THPT – Hoạt động trải nghiệm, hướng nghiệp", table: "csvc_hdtn_huong_nghiep" },
+  thiet_bi_dung_chung: { label: "THPT – Thiết bị dùng chung", table: "csvc_thiet_bi_dung_chung" }
+};
+
+// Danh mục thiết bị mặc định tách biệt theo từng môn/mục (trích từ biểu kiểm kê đã gửi)
+const DEFAULT_EQUIPMENT_BY_SUBJECT = {
+  ngu_van: [
+    { nhom_muc: "Chuyên đề học tập", tt: "1", ten_thiet_bi: "Sơ đồ quy trình và cấu trúc một báo cáo nghiên cứu khoa học", dung_cho: "GV", don_vi: "Tờ", dinh_muc: "01/GV", khoi_lop: "10,11,12" },
+    { nhom_muc: "Chuyên đề học tập", tt: "2", ten_thiet_bi: "Sơ đồ quy trình tiến hành sân khấu hóa một tác phẩm văn học", dung_cho: "GV", don_vi: "Tờ", dinh_muc: "01/GV", khoi_lop: "10,11,12" },
+    { nhom_muc: "II. Video/Clip/Phim tài liệu (Tư liệu dạy học điện tử)", tt: "1", ten_thiet_bi: "Tư liệu về tác giả, tác phẩm và thể loại (Nguyễn Trãi, Nguyễn Du, Nguyễn Đình Chiểu, Hồ Chí Minh, truyện cổ dân gian, ca dao, chèo/tuồng...)", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10,11,12" }
+  ],
+  toan: [
+    { nhom_muc: "A. Thiết bị dùng chung", tt: "1", ten_thiet_bi: "Bộ thiết bị để vẽ trên bảng trong dạy học toán", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10,11,12" },
+    { nhom_muc: "1. Hình học và đo lường", tt: "1", ten_thiet_bi: "Bộ thiết bị dạy học về các đường cônic", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10" },
+    { nhom_muc: "1. Hình học và đo lường", tt: "2", ten_thiet_bi: "Bộ thiết bị dạy học về hình chóp, hình chóp cụt, hình lăng trụ", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "11" },
+    { nhom_muc: "1. Thống kê và xác suất", tt: "1", ten_thiet_bi: "Bộ thiết bị dạy học về Thống kê và Xác suất", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10" },
+    { nhom_muc: "III. Tranh điện tử/Phần mềm", tt: "1", ten_thiet_bi: "Tranh điện tử; Phần mềm toán học", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "01/trường", khoi_lop: "10,11,12" }
+  ],
+  ngoai_ngu: [
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "1", ten_thiet_bi: "Đài đĩa CD", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "2", ten_thiet_bi: "Đầu đĩa", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "3", ten_thiet_bi: "Máy chiếu (hoặc Màn hình hiển thị)", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "4", ten_thiet_bi: "Bộ máy vi tính để bàn/hoặc máy tính xách tay", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "5", ten_thiet_bi: "Thiết bị âm thanh đa năng di động", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dạy học ngoại ngữ thông dụng (lựa chọn 1)", tt: "6", ten_thiet_bi: "Bộ học liệu điện tử", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  gdtc: [
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "1", ten_thiet_bi: "Đồng hồ bấm giây", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "2", ten_thiet_bi: "Còi", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "3", ten_thiet_bi: "Thước dây", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "4", ten_thiet_bi: "Cờ lệnh thể thao", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "5", ten_thiet_bi: "Biển lật số", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "6", ten_thiet_bi: "Nấm thể thao", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "7", ten_thiet_bi: "Dây nhảy cá nhân / tập thể", dung_cho: "HS", don_vi: "Sợi", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "8", ten_thiet_bi: "Bóng nhồi / Dây kéo co / Xà đơn / Xà kép", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  lich_su: [],
+  dia_ly: [],
+  gdkt_phap_luat: [
+    { nhom_muc: "Chủ đề 1 - 5", tt: "1", ten_thiet_bi: "Bộ học liệu/tranh ảnh: 1. Hoạt động của nền kinh tế đến 5. Hệ thống chính trị và pháp luật", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  vat_ly: [
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "1", ten_thiet_bi: "Biến áp nguồn", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "2", ten_thiet_bi: "Bộ thu nhận số liệu", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "3", ten_thiet_bi: "Bộ thiết bị đo kĩ thuật số tích hợp", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "4", ten_thiet_bi: "Bộ thiết bị dạy học điện tử, mô phỏng môn Vật lí", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10,11,12", nhu_cau: 10 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "5", ten_thiet_bi: "Dây nối", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "6", ten_thiet_bi: "Đồng hồ đo điện đa năng", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "7", ten_thiet_bi: "Giá thí nghiệm", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "8", ten_thiet_bi: "Hộp quả treo", dung_cho: "GV, HS", don_vi: "Hộp", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "9", ten_thiet_bi: "Lò xo", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "10", ten_thiet_bi: "Máy phát âm tần", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "11", ten_thiet_bi: "Máy tính (để bàn hoặc xách tay)", dung_cho: "GV", don_vi: "Bộ/chiếc", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "12", ten_thiet_bi: "Máy chiếu (hoặc Màn hình hiển thị)", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "13", ten_thiet_bi: "Cảm biến âm thanh", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "14", ten_thiet_bi: "Loa", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "15", ten_thiet_bi: "Cảm biến dòng điện", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "I THIẾT BỊ DÙNG CHUNG", tt: "16", ten_thiet_bi: "Cảm biến điện thế", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động học", tt: "1", ten_thiet_bi: "Thiết bị đo độ dịch chuyển, tốc độ, vận tốc", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động học", tt: "2", ten_thiet_bi: "Thiết bị đo vận tốc và gia tốc của vật rơi tự do", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động lực học", tt: "3", ten_thiet_bi: "Thiết bị đo gia tốc", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động lực học", tt: "4", ten_thiet_bi: "Thiết bị tổng hợp hai lực đồng quy và song song", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động lượng", tt: "5", ten_thiet_bi: "Thiết bị khảo sát động lượng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Động lượng", tt: "6", ten_thiet_bi: "Thiết bị khảo sát năng lượng trong va chạm", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Biến dạng của vật rắn", tt: "7", ten_thiet_bi: "Thiết bị chứng minh định luật Hooke", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Dao động", tt: "8", ten_thiet_bi: "Con lắc lò xo, con lắc đơn.", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Sóng", tt: "9", ten_thiet_bi: "Thiết bị đo tần số sóng âm", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Sóng", tt: "10", ten_thiet_bi: "Thiết bị giao thoa sóng nước", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Sóng", tt: "11", ten_thiet_bi: "Thiết bị tạo sóng dừng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Sóng", tt: "12", ten_thiet_bi: "Thiết bị đo tốc độ truyền âm", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Trường điện (Điện trường)", tt: "13", ten_thiet_bi: "Thiết bị thí nghiệm điện tích", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Dòng điện, mạch điện", tt: "14", ten_thiet_bi: "Thiết bị khảo sát nguồn điện", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Vật lí nhiệt", tt: "15", ten_thiet_bi: "Thiết bị khảo sát nội năng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Vật lí nhiệt", tt: "16", ten_thiet_bi: "Thiết bị khảo sát truyền nhiệt lượng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Vật lí nhiệt", tt: "17", ten_thiet_bi: "Thiết bị đo nhiệt dung riêng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Khí lí tưởng", tt: "18", ten_thiet_bi: "Thiết bị chứng minh định luật Boyle", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Khí lí tưởng", tt: "19", ten_thiet_bi: "Thiết bị chứng minh định luật Charles", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Từ trường (Trường từ)", tt: "20", ten_thiet_bi: "Thiết bị tạo từ phổ", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Từ trường (Trường từ)", tt: "21", ten_thiet_bi: "Thiết bị xác định hướng của lực từ", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Từ trường (Trường từ)", tt: "22", ten_thiet_bi: "Thiết bị đo cảm ứng từ", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Từ trường (Trường từ)", tt: "23", ten_thiet_bi: "Thiết bị cảm ứng điện từ", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Dòng điện xoay chiều", tt: "24", ten_thiet_bi: "Thiết bị khảo sát đoạn mạch điện xoay chiều", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Dòng điện xoay chiều", tt: "25", ten_thiet_bi: "Thiết bị khảo sát dòng điện qua diode", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Vật lí lượng tử", tt: "26", ten_thiet_bi: "Thiết bị khảo sát dòng quang điện", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "Biến dạng của vật rắn (Học liệu số)", tt: "1", ten_thiet_bi: "Video biến dạng và đặc tính của lò xo", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Trái Đất và bầu trời", tt: "2", ten_thiet_bi: "Bản đồ sao hoặc Phần mềm mô phỏng 3D", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Trái Đất và bầu trời", tt: "3", ten_thiet_bi: "Phần mềm 3D mô phỏng hệ Mặt Trời", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Trái Đất và bầu trời", tt: "4", ten_thiet_bi: "Phần mềm 3D mô phỏng Trái Đất, Mặt Trời, Mặt Trăng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Trái Đất và bầu trời", tt: "5", ten_thiet_bi: "Phần mềm 3D mô phỏng nhật, nguyệt thực, thủy triều.", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Dao động (Học liệu số)", tt: "6", ten_thiet_bi: "Video/phần mềm 3D mô phỏng dao động", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Sóng (Học liệu số)", tt: "7", ten_thiet_bi: "Video về hình ảnh sóng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Sóng (Học liệu số)", tt: "8", ten_thiet_bi: "Video về chuyển động của phần tử môi trường", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Điện trường (Trường điện)", tt: "9", ten_thiet_bi: "Video về điện thế", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Điện trường (Trường điện)", tt: "10", ten_thiet_bi: "Video/Phần mềm 3D về tụ điện trong cuộc sống", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Dòng điện, mạch điện (Học liệu số)", tt: "11", ten_thiet_bi: "Video về cường độ dòng điện.", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Dòng điện, mạch điện (Học liệu số)", tt: "12", ten_thiet_bi: "Phần mềm 3D mô phỏng cấu tạo của mạch điện", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "Trường hấp dẫn", tt: "13", ten_thiet_bi: "Video/Phần mềm 3D về trường hấp dẫn và thế hấp dẫn", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 }
+  ],
+  hoa_hoc: [
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "1", ten_thiet_bi: "Máy cất nước 1 lần", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "2", ten_thiet_bi: "Cân điện tử", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "3", ten_thiet_bi: "Tủ hút", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "4", ten_thiet_bi: "Tủ đựng hóa chất", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "5", ten_thiet_bi: "Máy chiếu (hoặc Màn hình hiển thị)", dung_cho: "GV", don_vi: "Cái", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "6", ten_thiet_bi: "Máy tính (để bàn hoặc xách tay)", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "7", ten_thiet_bi: "Bộ thiết bị dạy học điện tử, mô phỏng môn Hóa học", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01/GV", khoi_lop: "10,11,12", nhu_cau: 8 },
+    { nhom_muc: "A THIẾT BỊ DÙNG CHUNG", tt: "8", ten_thiet_bi: "Bộ dụng cụ đo các đại lượng không điện", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "I TRANH ẢNH", tt: "1", ten_thiet_bi: "Bảng tuần hoàn các nguyên tố hóa học", dung_cho: "GV", don_vi: "Tờ", dinh_muc: "01/GV", khoi_lop: "10,11,12", nhu_cau: 8 },
+    { nhom_muc: "1. BĂNG/ĐĨA/PHẦN MỀM DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.1", ten_thiet_bi: "Một số thao tác thí nghiệm hóa học", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "1. BĂNG/ĐĨA/PHẦN MỀM DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.2", ten_thiet_bi: "Bộ mô phỏng 3D", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.1", ten_thiet_bi: "Thí nghiệm phản ứng nitro hoá benzene", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.2", ten_thiet_bi: "Thí nghiệm phản ứng thuỷ phân ethyl bromide (hoặc ethyl chloride)", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.3", ten_thiet_bi: "Thí nghiệm phản ứng điều chế ethyl acetate", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.4", ten_thiet_bi: "Thí nghiệm phản ứng xà phòng hóa chất béo", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.5", ten_thiet_bi: "Thí nghiệm phản ứng thuỷ phân celulose", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. BĂNG/ĐĨA/PHẦN MỀM DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.6", ten_thiet_bi: "Thí nghiệm phản ứng thuỷ phân tinh bột", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.1", ten_thiet_bi: "Ống đong hình trụ 100ml", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.2", ten_thiet_bi: "Bình tam giác 100ml", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.3", ten_thiet_bi: "Cốc thủy tinh 250ml", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.4", ten_thiet_bi: "Cốc thủy tinh 100ml", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.5", ten_thiet_bi: "Cốc đốt", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.6", ten_thiet_bi: "Ống nghiệm", dung_cho: "HS", don_vi: "Cái", dinh_muc: "50", khoi_lop: "10,11,12", nhu_cau: 50 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.7", ten_thiet_bi: "Ống nghiệm có nhánh", dung_cho: "HS", don_vi: "Cái", dinh_muc: "20", khoi_lop: "10,11,12", nhu_cau: 20 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.8", ten_thiet_bi: "Lọ thủy tinh miệng hẹp kèm ống hút nhỏ giọt", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "25", khoi_lop: "10,11,12", nhu_cau: 25 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.9", ten_thiet_bi: "Lọ thủy tinh miệng rộng", dung_cho: "HS", don_vi: "cái", dinh_muc: "20", khoi_lop: "10,11,12", nhu_cau: 20 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.10", ten_thiet_bi: "Ống hút nhỏ giọt", dung_cho: "HS", don_vi: "cái", dinh_muc: "20", khoi_lop: "10,11,12", nhu_cau: 20 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.11", ten_thiet_bi: "Ống dẫn thủy tinh các loại", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "10", khoi_lop: "10,11,12", nhu_cau: 10 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.12", ten_thiet_bi: "Bình cầu không nhánh đáy tròn", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.13", ten_thiet_bi: "Bình cầu không nhánh đáy bằng", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.14", ten_thiet_bi: "Bình cầu có nhánh", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.15", ten_thiet_bi: "Phễu chiết hình quả lê", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.16", ten_thiet_bi: "Phễu lọc thủy tinh cuống dài", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.17", ten_thiet_bi: "Phễu lọc thủy tinh cuống ngắn", dung_cho: "HS", don_vi: "Cái", dinh_muc: "10", khoi_lop: "10,11,12", nhu_cau: 10 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.18", ten_thiet_bi: "Đũa thủy tinh", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.19", ten_thiet_bi: "Thìa xúc hoá chất", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.20", ten_thiet_bi: "Đèn cồn", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.21", ten_thiet_bi: "Bát sứ", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.22", ten_thiet_bi: "Miếng kính mỏng", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.23", ten_thiet_bi: "Bình Kíp tiêu chuẩn", dung_cho: "GV", don_vi: "Cái", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.26", ten_thiet_bi: "Lưới tản nhiệt", dung_cho: "HS", don_vi: "cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.27", ten_thiet_bi: "Nút cao su không có lỗ các loại", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.28", ten_thiet_bi: "Nút cao su có lỗ các loại", dung_cho: "", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.29", ten_thiet_bi: "Ống dẫn", dung_cho: "HS", don_vi: "m", dinh_muc: "05", khoi_lop: "10,11,12", nhu_cau: 5 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.30", ten_thiet_bi: "Muỗng đốt hóa chất", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.31", ten_thiet_bi: "Kẹp đốt hóa chất cỡ lớn", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.32", ten_thiet_bi: "Kẹp đốt hóa chất cỡ nhỏ", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.33", ten_thiet_bi: "Kẹp ống nghiệm", dung_cho: "HS", don_vi: "Cái", dinh_muc: "14", khoi_lop: "10,11,12", nhu_cau: 14 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.34", ten_thiet_bi: "Chổi rửa ống nghiệm", dung_cho: "HS", don_vi: "Cái", dinh_muc: "14", khoi_lop: "10,11,12", nhu_cau: 14 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.35", ten_thiet_bi: "Panh gắp hóa chất", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.36", ten_thiet_bi: "Bình xịt tia nước", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.37", ten_thiet_bi: "Bộ giá thí nghiệm", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.38", ten_thiet_bi: "Giá để ống nghiệm", dung_cho: "HS", don_vi: "Cái", dinh_muc: "14", khoi_lop: "10,11,12", nhu_cau: 14 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.39", ten_thiet_bi: "Khay mang dụng cụ và hóa chất", dung_cho: "GV", don_vi: "Cái", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.40", ten_thiet_bi: "Khay đựng dụng cụ, hóa chất", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.41", ten_thiet_bi: "Nhiệt kế rượu màu", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.42", ten_thiet_bi: "Giấy lọc", dung_cho: "HS", don_vi: "Hộp", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.43", ten_thiet_bi: "Giấy quỳ tím", dung_cho: "HS", don_vi: "Hộp", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.44", ten_thiet_bi: "Giấy pH", dung_cho: "HS", don_vi: "Tệp", dinh_muc: "02", khoi_lop: "10,11,12", nhu_cau: 2 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.45", ten_thiet_bi: "Giấy ráp", dung_cho: "HS", don_vi: "Tấm", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.46", ten_thiet_bi: "Dũa 3 cạnh", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.47", ten_thiet_bi: "Kéo cắt", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.48", ten_thiet_bi: "Chậu nhựa", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.49", ten_thiet_bi: "Áo khoác phòng thí nghiệm", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "45", khoi_lop: "10,11,12", nhu_cau: 45 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.50", ten_thiet_bi: "Kính bảo vệ mắt không màu", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "45", khoi_lop: "10,11,12", nhu_cau: 45 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.51", ten_thiet_bi: "Kính bảo vệ mắt có màu", dung_cho: "GV, HS", don_vi: "Cái", dinh_muc: "45", khoi_lop: "10,11,12", nhu_cau: 45 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.52", ten_thiet_bi: "Khẩu trang y tế", dung_cho: "GV, HS", don_vi: "Hộp", dinh_muc: "03", khoi_lop: "10,11,12", nhu_cau: 3 },
+    { nhom_muc: "1 DỤNG CỤ DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.53", ten_thiet_bi: "Găng tay cao su", dung_cho: "GV, HS", don_vi: "Hộp", dinh_muc: "03", khoi_lop: "10,11,12", nhu_cau: 3 },
+    { nhom_muc: "2. DỤNG CỤ DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.1", ten_thiet_bi: "Bình sục khí Drechsel", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "2. DỤNG CỤ DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.2", ten_thiet_bi: "Mặt kính đồng hồ", dung_cho: "HS", don_vi: "Cái", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "2. DỤNG CỤ DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.3", ten_thiet_bi: "Bộ thí nghiệm về nguồn điện hóa học", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "2. DỤNG CỤ DÙNG RIÊNG THEO CHỦ ĐỀ", tt: "2.4", ten_thiet_bi: "Bộ điện phân dung dịch", dung_cho: "HS", don_vi: "Bộ", dinh_muc: "07", khoi_lop: "10,11,12", nhu_cau: 7 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.1", ten_thiet_bi: "Bột sắt Fe, loại mịn có màu trắng xám", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.2", ten_thiet_bi: "Băng magnesium (Mg)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.3", ten_thiet_bi: "Nhôm lá (Al)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.4", ten_thiet_bi: "Nhôm bột, loại mịn màu trắng bạc", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.5", ten_thiet_bi: "Đồng vụn (Cu)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.6", ten_thiet_bi: "Đồng lá (Cu)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.7", ten_thiet_bi: "Kẽm viên (Zn)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.8", ten_thiet_bi: "Sodium (Na)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.9", ten_thiet_bi: "Lưu huỳnh bột (S)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.10", ten_thiet_bi: "Bromine lỏng (Br2)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.11", ten_thiet_bi: "Iodine (I2)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.12", ten_thiet_bi: "Sodium hydroxide (NaOH)", dung_cho: "HS", don_vi: "g", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.13", ten_thiet_bi: "Hydrochloric acid 37% (HCl)", dung_cho: "HS", don_vi: "ml", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.14", ten_thiet_bi: "Sulfuric acid 98% (H2SO4)", dung_cho: "HS", don_vi: "ml", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.15", ten_thiet_bi: "Nitric acid 65% (HNO3)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.16", ten_thiet_bi: "Potassium iodide (KI)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.17", ten_thiet_bi: "Sodium floride (NaF)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.18", ten_thiet_bi: "Sodium chloride (NaCl)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.19", ten_thiet_bi: "Sodium bromide (NaBr)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.20", ten_thiet_bi: "Sodium iodide (NaI)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.21", ten_thiet_bi: "Calcium chloride (CaCl2.6H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.22", ten_thiet_bi: "Iron(III) chloride (FeCl3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.23", ten_thiet_bi: "Iron sulfate heptahydrate (FeSO4.7H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.24", ten_thiet_bi: "Potassium nitrate (KNO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.25", ten_thiet_bi: "Silver nitrate (AgNO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "30", khoi_lop: "10,11,12", nhu_cau: 30 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.26", ten_thiet_bi: "Copper (II) sulfate (CuSO4.5H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.27", ten_thiet_bi: "Zinc sulfate (ZnSO4.7H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.28", ten_thiet_bi: "Calcium carbonate (CaCO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.29", ten_thiet_bi: "Sodium carbonate (Na2CO3.10H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.30", ten_thiet_bi: "Sodium hydrogen carbonate (NaHCO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.31", ten_thiet_bi: "Dung dịch ammonia bão hoà (NH3)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.32", ten_thiet_bi: "Potassium permanganate (KMnO4)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.33", ten_thiet_bi: "Potassium chlorate (KClO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.34", ten_thiet_bi: "Sodium thiosulfate (Na2S2O3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.35", ten_thiet_bi: "Hydroperoxide 30% (H2O2)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.36", ten_thiet_bi: "Phenolphtalein", dung_cho: "HS", don_vi: "g", dinh_muc: "10", khoi_lop: "10,11,12", nhu_cau: 10 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.37", ten_thiet_bi: "Dầu ăn/ dầu dừa", dung_cho: "HS", don_vi: "ml", dinh_muc: "1000", khoi_lop: "10,11,12", nhu_cau: 1000 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.38", ten_thiet_bi: "Glucose (C6H12O6)", dung_cho: "HS", don_vi: "g", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.39", ten_thiet_bi: "Ethanol 96° (C2H5OH)", dung_cho: "HS", don_vi: "ml", dinh_muc: "1000", khoi_lop: "10,11,12", nhu_cau: 1000 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.40", ten_thiet_bi: "Than gỗ", dung_cho: "HS", don_vi: "g", dinh_muc: "200", khoi_lop: "10,11,12", nhu_cau: 200 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.41", ten_thiet_bi: "Cồn đốt", dung_cho: "HS", don_vi: "ml", dinh_muc: "2000", khoi_lop: "10,11,12", nhu_cau: 2000 },
+    { nhom_muc: "1. HÓA CHẤT DÙNG CHUNG CHO NHIỀU CHỦ ĐỀ", tt: "1.42", ten_thiet_bi: "Dây phanh xe đạp", dung_cho: "HS", don_vi: "cái", dinh_muc: "01", khoi_lop: "10,11,12", nhu_cau: 1 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.1", ten_thiet_bi: "Sodium acetate (CH3COONa)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.2", ten_thiet_bi: "Ammonium sulfate ((NH4)2SO4) hoặc Ammonium nitrate (NH4NO3)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.3", ten_thiet_bi: "Hexane (C6H14)", dung_cho: "HS", don_vi: "ml", dinh_muc: "500", khoi_lop: "10,11,12", nhu_cau: 500 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.4", ten_thiet_bi: "Calcium carbide (CaC2)", dung_cho: "HS", don_vi: "g", dinh_muc: "300", khoi_lop: "10,11,12", nhu_cau: 300 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.5", ten_thiet_bi: "Benzene (C6H6)", dung_cho: "HS", don_vi: "ml", dinh_muc: "200", khoi_lop: "10,11,12", nhu_cau: 200 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.6", ten_thiet_bi: "Toluene (C7H8)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.7", ten_thiet_bi: "Chloroethane (C2H5Cl)", dung_cho: "HS", don_vi: "ml", dinh_muc: "200", khoi_lop: "10,11,12", nhu_cau: 200 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.8", ten_thiet_bi: "Glycerol (C3H8O3)", dung_cho: "HS", don_vi: "ml", dinh_muc: "300", khoi_lop: "10,11,12", nhu_cau: 300 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.9", ten_thiet_bi: "Phenol (C6H5OH)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.10", ten_thiet_bi: "Ethanal (C2H4O)", dung_cho: "HS", don_vi: "ml", dinh_muc: "300", khoi_lop: "10,11,12", nhu_cau: 300 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.11", ten_thiet_bi: "Acetic acid (CH3COOH)", dung_cho: "HS", don_vi: "ml", dinh_muc: "300", khoi_lop: "10,11,12", nhu_cau: 300 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.12", ten_thiet_bi: "Saccharose (C12H22O11)", dung_cho: "HS", don_vi: "g", dinh_muc: "300", khoi_lop: "10,11,12", nhu_cau: 300 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.13", ten_thiet_bi: "Tinh bột (starch)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.14", ten_thiet_bi: "Methylamine (CH3NH2) hoặc Ethylamine (C2H5NH2)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.15", ten_thiet_bi: "Aniline (C6H5NH2)", dung_cho: "HS", don_vi: "ml", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.16", ten_thiet_bi: "Barium chlorid (BaCl2)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 },
+    { nhom_muc: "2. HÓA CHẤT DÙNG RIÊNG CHO MỘT CHỦ ĐỀ", tt: "2.17", ten_thiet_bi: "Aluminum potassium sulfate Dodecahydrate (KAl(SO4)2.12H2O)", dung_cho: "HS", don_vi: "g", dinh_muc: "100", khoi_lop: "10,11,12", nhu_cau: 100 }
+  ],
+  sinh_hoc: [
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "25", ten_thiet_bi: "Lọ có nút nhám", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị dùng chung", tt: "37", ten_thiet_bi: "Bộ thu nhận số liệu", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "1. Sơ đồ/Tranh", tt: "1.1", ten_thiet_bi: "Các cấp độ tổ chức của thế giới sống", dung_cho: "GV, HS", don_vi: "Tờ", dinh_muc: "", khoi_lop: "10" },
+    { nhom_muc: "2. Mô hình", tt: "2.1", ten_thiet_bi: "Cấu tạo tế bào động vật và thực vật", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10" },
+    { nhom_muc: "2. Mô hình", tt: "2.2", ten_thiet_bi: "Cấu tạo tim", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "11" },
+    { nhom_muc: "2. Mô hình", tt: "2.3", ten_thiet_bi: "Mô hình cấu trúc DNA", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "12" },
+    { nhom_muc: "3. Bộ thí nghiệm", tt: "3.9", ten_thiet_bi: "Bộ thiết bị đo oxygen trong quá trình quang hợp", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "11" }
+  ],
+  tin_hoc: [],
+  cong_nghe: [],
+  am_nhac: [
+    { nhom_muc: "I. Nhạc cụ tiết tấu", tt: "4", ten_thiet_bi: "Tambourine", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Nhạc cụ tiết tấu", tt: "7", ten_thiet_bi: "Bộ trống Jazz", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "II. Nhạc cụ thể hiện giai điệu, hòa âm", tt: "1", ten_thiet_bi: "Sáo trúc", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "II. Nhạc cụ thể hiện giai điệu, hòa âm", tt: "14", ten_thiet_bi: "Electric keyboard / piano kỹ thuật số", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "III. Thiết bị dùng chung", tt: "1", ten_thiet_bi: "Thiết bị âm thanh đa năng di động", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  mi_thuat: [
+    { nhom_muc: "I. Thiết bị, dụng cụ dùng chung", tt: "1", ten_thiet_bi: "Máy tính", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "I. Thiết bị, dụng cụ dùng chung", tt: "16", ten_thiet_bi: "Đất nặn", dung_cho: "HS", don_vi: "Hộp", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  hdtn_huong_nghiep: [
+    { nhom_muc: "A. Thiết bị dùng chung", tt: "1", ten_thiet_bi: "Tranh ảnh, học liệu hoạt động hướng nghiệp và xây dựng cộng đồng", dung_cho: "GV, HS", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" }
+  ],
+  thiet_bi_dung_chung: [
+    { nhom_muc: "", tt: "1", ten_thiet_bi: "Bảng nhóm", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "6", ten_thiet_bi: "Giá treo tranh", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "03/trường", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "7", ten_thiet_bi: "Thiết bị thu phát âm thanh", dung_cho: "", don_vi: "", dinh_muc: "01 bộ (hoặc chiếc)/5 lớp", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "7.1", ten_thiet_bi: "Đài đĩa", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "7.2", ten_thiet_bi: "Loa cầm tay", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "7.3", ten_thiet_bi: "Thiết bị âm thanh đa năng di động", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "8", ten_thiet_bi: "Thiết bị trình chiếu", dung_cho: "", don_vi: "", dinh_muc: "01 bộ (hoặc chiếc)/5 lớp", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "8.1", ten_thiet_bi: "Máy tính (để bàn hoặc xách tay)", dung_cho: "GV", don_vi: "Bộ/ Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "8.2", ten_thiet_bi: "Máy chiếu (hoặc Màn hình hiển thị)", dung_cho: "GV", don_vi: "Bộ", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "8.3", ten_thiet_bi: "Đầu DVD", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "8.4", ten_thiet_bi: "Máy chiếu vật thể", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "9", ten_thiet_bi: "Máy in", dung_cho: "GV", don_vi: "Chiếc", dinh_muc: "02/trường", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "10", ten_thiet_bi: "Máy ảnh (hoặc Máy quay)", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "01/trường", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "11", ten_thiet_bi: "Cân", dung_cho: "GV, HS", don_vi: "Chiếc", dinh_muc: "02/trường", khoi_lop: "10,11,12" },
+    { nhom_muc: "", tt: "12", ten_thiet_bi: "Nhiệt kế điện tử", dung_cho: "HS", don_vi: "Cái", dinh_muc: "02/trường", khoi_lop: "10,11,12" }
+  ]
+};
+
+let currentSubjectKey = "ngu_van";
+let currentRows = [];
+
+const DEFAULT_SUPABASE_CONFIG = {
+  url: "",
+  key: "",
+  mode: "per_subject"
+};
+
+function getSupabaseConfig() {
+  const lsUrl = (localStorage.getItem("csvc_sb_url") || "").trim();
+  const lsKey = (localStorage.getItem("csvc_sb_key") || "").trim();
+  const lsMode = (localStorage.getItem("csvc_sb_mode") || "").trim();
+  return {
+    url: lsUrl || String(DEFAULT_SUPABASE_CONFIG.url || "").trim(),
+    key: lsKey || String(DEFAULT_SUPABASE_CONFIG.key || "").trim(),
+    mode: lsMode || DEFAULT_SUPABASE_CONFIG.mode || "per_subject"
+  };
+}
+
+function getTableName(subjectKey) {
+  const { mode } = getSupabaseConfig();
+  if (mode === "single") return "csvc_inventory_items";
+  return (SUBJECT_CATALOG_META[subjectKey] && SUBJECT_CATALOG_META[subjectKey].table) || `csvc_${subjectKey}`;
+}
+
+function getLocalStorageKey(subjectKey) {
+  return `csvc_cache_${getTableName(subjectKey)}_${SCHOOL_META.ma_truong}_${SCHOOL_META.nam_hoc}`;
+}
+
+function normalizeCsvcRow(row) {
+  const toIntOrNull = (val) => {
+    if (val === "" || val === null || val === undefined) return null;
+    const n = Number(String(val).replace(/,/g, "").trim());
+    return Number.isFinite(n) ? Math.trunc(n) : null;
+  };
+  const toText = (val, fallback = "") => (val === null || val === undefined ? fallback : String(val));
+  const hienCo = toIntOrNull(row.hien_co);
+  const boSung = toIntOrNull(row.bo_sung_trong_nam);
+  const nhuCau = toIntOrNull(row.nhu_cau);
+  const cuoiNam = hienCo !== null || boSung !== null ? (hienCo ?? 0) + (boSung ?? 0) : null;
+  const thieuThua = nhuCau !== null && cuoiNam !== null ? cuoiNam - nhuCau : null;
+
+  return {
+    ...(row.id ? { id: row.id } : {}),
+    ma_truong: appendSchoolCodeSuffix(toText(row.ma_truong, SCHOOL_META.ma_truong)),
+    ten_truong: toText(row.ten_truong, SCHOOL_META.ten_truong),
+    nam_hoc: toText(row.nam_hoc, SCHOOL_META.nam_hoc),
+    diem_truong: toText(row.diem_truong, SCHOOL_META.diem_truong),
+    nhom_muc: toText(row.nhom_muc, ""),
+    tt: toText(row.tt, ""),
+    ten_thiet_bi: toText(row.ten_thiet_bi, "").trim(),
+    dung_cho: toText(row.dung_cho, ""),
+    don_vi: toText(row.don_vi, ""),
+    dinh_muc: toText(row.dinh_muc, ""),
+    khoi_lop: toText(row.khoi_lop, ""),
+    nhu_cau: nhuCau,
+    hien_co: hienCo,
+    thieu_thua: thieuThua,
+    bo_sung_trong_nam: boSung,
+    cuoi_nam_hoc: cuoiNam,
+    ghi_chu: toText(row.ghi_chu, ""),
+    is_custom: Boolean(row.is_custom),
+    updated_at: new Date().toISOString()
+  };
+}
+
+function getDefaultRows(subjectKey) {
+  return (DEFAULT_EQUIPMENT_BY_SUBJECT[subjectKey] || []).map((item) => normalizeCsvcRow({
+    ...item,
+    is_custom: false
+  }));
+}
+
+async function loadSubjectData(subjectKey, forceRemote = false) {
+  currentSubjectKey = subjectKey;
+  const tableName = getTableName(subjectKey);
+  document.getElementById("currentTableBadge").textContent = tableName;
+  document.getElementById("printTitle").textContent =
+    `BIỂU KIỂM KÊ THIẾT BỊ DẠY HỌC – ${SUBJECT_CATALOG_META[subjectKey].label}`;
+
+  const cfg = getSupabaseConfig();
+  const statusEl = document.getElementById("syncStatus");
+
+  if (cfg.url && cfg.key) {
+    try {
+      statusEl.textContent = `Đang tải từ Supabase (${tableName})...`;
+      const baseRest = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(tableName)}`;
+      const reqHeaders = { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, Accept: "application/json" };
+      const codeWith1 = appendSchoolCodeSuffix(SCHOOL_META.ma_truong);
+      const codeRaw = String(SCHOOL_META.ma_truong || "").replace(/1+$/, "");
+
+      // Thử 1: lọc theo ma_truong + nam_hoc
+      let res = await fetch(
+        `${baseRest}?select=*&ma_truong=eq.${encodeURIComponent(codeWith1)}&nam_hoc=eq.${encodeURIComponent(SCHOOL_META.nam_hoc)}&order=id.asc`,
+        { headers: reqHeaders }
+      );
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+      let data = await res.json();
+
+      // Thử 2: nếu rỗng, lọc theo ma_truong (không ép nam_hoc) hoặc mã gốc không có hậu tố '1'
+      if (!Array.isArray(data) || data.length === 0) {
+        const altCode = codeRaw && codeRaw !== codeWith1 ? codeRaw : codeWith1;
+        const resAlt = await fetch(
+          `${baseRest}?select=*&or=(ma_truong.eq.${encodeURIComponent(codeWith1)},ma_truong.eq.${encodeURIComponent(altCode)})&order=id.asc`,
+          { headers: reqHeaders }
+        );
+        if (resAlt.ok) {
+          const altData = await resAlt.json();
+          if (Array.isArray(altData) && altData.length > 0) data = altData;
+        }
+      }
+
+      // Thử 3: nếu vẫn rỗng, lấy toàn bộ dòng trong bảng để không bỏ lỡ dữ liệu thật
+      if (!Array.isArray(data) || data.length === 0) {
+        const resAll = await fetch(`${baseRest}?select=*&order=id.asc&limit=500`, { headers: reqHeaders });
+        if (resAll.ok) {
+          const allData = await resAll.json();
+          if (Array.isArray(allData) && allData.length > 0) data = allData;
+        }
+      }
+
+      if (Array.isArray(data) && data.length > 0) {
+        currentRows = data;
+        localStorage.setItem(getLocalStorageKey(subjectKey), JSON.stringify(currentRows));
+        statusEl.textContent = `Đã đồng bộ từ Supabase (${data.length} dòng · ${tableName})`;
+        renderTable();
+        return;
+      } else if (forceRemote) {
+        statusEl.textContent = `Bảng ${tableName} trên Supabase đang trống — hiển thị mặc định`;
+      }
+    } catch (err) {
+      statusEl.textContent = `Lỗi kết nối Supabase, dùng dữ liệu cục bộ (${err.message})`;
+    }
+  } else {
+    statusEl.textContent = "Chế độ: Lưu cục bộ (chưa cấu hình Supabase)";
+  }
+
+  const cached = localStorage.getItem(getLocalStorageKey(subjectKey));
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        currentRows = parsed;
+        renderTable();
+        return;
+      }
+    } catch (_) {}
+  }
+
+  currentRows = getDefaultRows(subjectKey);
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById("tableBody");
+  const keyword = (document.getElementById("searchInput").value || "").trim().toLowerCase();
+  const grade = (document.getElementById("gradeFilter").value || "").trim();
+  tbody.innerHTML = "";
+
+  const filtered = currentRows
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => {
+      const matchKw = !keyword ||
+        (r.ten_thiet_bi || "").toLowerCase().includes(keyword) ||
+        (r.nhom_muc || "").toLowerCase().includes(keyword) ||
+        (r.ghi_chu || "").toLowerCase().includes(keyword);
+      const matchGrade = !grade || (r.khoi_lop || "").includes(grade);
+      return matchKw && matchGrade;
+    });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-3">Chưa có dữ liệu thiết bị cho môn này. Bấm <strong>Thêm dòng</strong> hoặc <strong>Nhập Excel</strong> để bổ sung.</td></tr>`;
+    document.getElementById("tableSummary").textContent = "Tổng số dòng: 0";
+    return;
+  }
+
+  let lastGroup = "__INIT__";
+  filtered.forEach(({ r, idx }) => {
+    const grp = (r.nhom_muc || "").trim();
+    if (grp && grp !== lastGroup) {
+      lastGroup = grp;
+      const gtr = document.createElement("tr");
+      gtr.className = "group-row";
+      gtr.innerHTML = `<td colspan="10">${escapeHtml(grp)}</td>`;
+      tbody.appendChild(gtr);
+    }
+
+    const editable = canEditSubject(currentSubjectKey);
+    const disAttr = editable ? "" : "disabled";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input class="cell-input text-center" ${disAttr} value="${escapeAttr(r.tt)}" onchange="updateField(${idx}, 'tt', this.value)" /></td>
+      <td><input class="cell-input" ${disAttr} value="${escapeAttr(r.ten_thiet_bi)}" onchange="updateField(${idx}, 'ten_thiet_bi', this.value)" /></td>
+      <td><input class="cell-input text-center" ${disAttr} value="${escapeAttr(r.dung_cho)}" onchange="updateField(${idx}, 'dung_cho', this.value)" /></td>
+      <td><input class="cell-input text-center" ${disAttr} value="${escapeAttr(r.don_vi)}" onchange="updateField(${idx}, 'don_vi', this.value)" /></td>
+      <td><input class="cell-input text-center" ${disAttr} value="${escapeAttr(r.dinh_muc)}" onchange="updateField(${idx}, 'dinh_muc', this.value)" /></td>
+      <td><input class="cell-input text-center" ${disAttr} value="${escapeAttr(r.khoi_lop)}" onchange="updateField(${idx}, 'khoi_lop', this.value)" /></td>
+      <td><input type="number" class="cell-input num-input" ${disAttr} value="${r.hien_co ?? ""}" onchange="updateField(${idx}, 'hien_co', this.value)" /></td>
+      <td><input type="number" class="cell-input num-input" ${disAttr} value="${r.bo_sung_trong_nam ?? ""}" onchange="updateField(${idx}, 'bo_sung_trong_nam', this.value)" /></td>
+      <td><input class="cell-input" ${disAttr} value="${escapeAttr(r.ghi_chu)}" onchange="updateField(${idx}, 'ghi_chu', this.value)" /></td>
+      <td class="text-center no-print">
+        <button class="btn btn-sm btn-outline-danger py-0 px-1" ${disAttr} title="Xóa dòng" onclick="deleteRow(${idx})">✕</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  updatePermissionUIState();
+  document.getElementById("tableSummary").textContent =
+    `Hiển thị ${filtered.length} / ${currentRows.length} dòng`;
+}
+
+function updateField(idx, field, value) {
+  if (!canEditSubject(currentSubjectKey)) { alert("Bạn chưa được phân quyền nhập liệu cho nhóm môn này!"); renderTable(); return; }
+  if (!currentRows[idx]) return;
+  if (field === "hien_co" || field === "bo_sung_trong_nam") {
+    currentRows[idx][field] = value === "" ? null : Number(value);
+  } else {
+    currentRows[idx][field] = value;
+  }
+  localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(currentRows));
+}
+
+function handleAddRow() {
+  if (!canEditSubject(currentSubjectKey)) { alert("Bạn chưa được phân quyền thêm dòng cho nhóm môn này!"); return; }
+  currentRows.push(normalizeCsvcRow({
+    nhom_muc: "Mục tự thêm",
+    tt: String(currentRows.length + 1),
+    ten_thiet_bi: "Thiết bị mới",
+    dung_cho: "GV, HS",
+    don_vi: "Bộ",
+    dinh_muc: "",
+    khoi_lop: "10,11,12",
+    hien_co: null,
+    bo_sung_trong_nam: null,
+    ghi_chu: "",
+    is_custom: true
+  }));
+  localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(currentRows));
+  renderTable();
+}
+
+function deleteRow(idx) {
+  if (!canEditSubject(currentSubjectKey)) { alert("Bạn chưa được phân quyền xóa dòng cho nhóm môn này!"); return; }
+  if (!confirm("Xóa dòng thiết bị này khỏi danh sách hiện tại?")) return;
+  currentRows.splice(idx, 1);
+  localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(currentRows));
+  renderTable();
+}
+
+function handleReloadFromDB() {
+  loadSubjectData(currentSubjectKey, true);
+}
+
+async function handleSaveTable() {
+  if (!canEditSubject(currentSubjectKey)) { alert("Bạn chưa được phân quyền lưu cập nhật cho nhóm môn này!"); return; }
+  const tableName = getTableName(currentSubjectKey);
+  const normalized = currentRows.map(normalizeCsvcRow).filter((r) => r.ten_thiet_bi.length > 0);
+  localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(normalized));
+
+  const cfg = getSupabaseConfig();
+  const statusEl = document.getElementById("syncStatus");
+
+  if (!cfg.url || !cfg.key) {
+    currentRows = normalized;
+    renderTable();
+    alert(`Đã lưu cục bộ ${normalized.length} dòng cho ${SUBJECT_CATALOG_META[currentSubjectKey].label}.\n(Chưa cấu hình Supabase để đồng bộ lên CSDL).`);
+    return;
+  }
+
+  try {
+    statusEl.textContent = `Đang lưu lên bảng ${tableName}...`;
+    const baseUrl = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(tableName)}`;
+    const headers = {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation"
+    };
+
+    const existing = normalized.filter((r) => r.id !== undefined && r.id !== null);
+    const added = normalized.filter((r) => r.id === undefined || r.id === null);
+    const saved = [];
+
+    for (const item of existing) {
+      const { id, ...payload } = item;
+      const res = await fetch(`${baseUrl}?id=eq.${encodeURIComponent(id)}`, {
+        method: "PATCH", headers, body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`Lỗi cập nhật id=${id}: ${await res.text()}`);
+      const out = await res.json();
+      if (Array.isArray(out)) saved.push(...out);
+    }
+
+    if (added.length > 0) {
+      const res = await fetch(baseUrl, {
+        method: "POST", headers, body: JSON.stringify(added)
+      });
+      if (!res.ok) throw new Error(`Lỗi thêm mới: ${await res.text()}`);
+      const out = await res.json();
+      if (Array.isArray(out)) saved.push(...out);
+    }
+
+    currentRows = saved.length ? saved : normalized;
+    localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(currentRows));
+    statusEl.textContent = `Đã lưu thành công ${currentRows.length} dòng vào ${tableName}`;
+    renderTable();
+    alert(`Đã cập nhật và lưu ${currentRows.length} dòng vào bảng ${tableName}!`);
+  } catch (err) {
+    statusEl.textContent = `Lỗi lưu Supabase: ${err.message}`;
+    alert(`Lưu cục bộ thành công, nhưng đồng bộ Supabase lỗi:\n${err.message}`);
+  }
+}
+
+function handleExport(format) {
+  const columns = [
+    "id", "ma_truong", "ten_truong", "nam_hoc", "diem_truong", "nhom_muc",
+    "tt", "ten_thiet_bi", "dung_cho", "don_vi", "dinh_muc", "khoi_lop",
+    "nhu_cau", "hien_co", "thieu_thua", "bo_sung_trong_nam", "cuoi_nam_hoc", "ghi_chu", "updated_at"
+  ];
+  const fileBase = `${getTableName(currentSubjectKey)}_${SCHOOL_META.nam_hoc}`;
+
+  if (format === "xlsx" && typeof XLSX !== "undefined") {
+    const data = currentRows.map((r) => {
+      const obj = {};
+      columns.forEach((c) => obj[c] = r[c] ?? "");
+      return obj;
+    });
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "CSVC");
+    XLSX.writeFile(wb, `${fileBase}.xlsx`);
+    return;
+  }
+
+  if (format === "json") {
+    const blob = new Blob([JSON.stringify(currentRows, null, 2)], { type: "application/json;charset=utf-8;" });
+    downloadBlob(blob, `${fileBase}.json`);
+    return;
+  }
+
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [
+    columns.map(esc).join(","),
+    ...currentRows.map((r) => columns.map((c) => esc(r[c])).join(","))
+  ].join("\r\n");
+  downloadBlob(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }), `${fileBase}.csv`);
+}
+
+function handleImportExcel(event) {
+  if (!canEditSubject(currentSubjectKey)) { alert("Bạn chưa được phân quyền nhập Excel cho nhóm môn này!"); event.target.value = ""; return; }
+  const file = event.target.files[0];
+  if (!file || typeof XLSX === "undefined") return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(new Uint8Array(e.target.result), { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(ws, { defval: "" });
+    if (!json.length) return alert("Tệp Excel không có dữ liệu!");
+    currentRows = json.map((r) => normalizeCsvcRow({
+      nhom_muc: r.nhom_muc || r["Nhóm mục"] || "",
+      tt: r.tt || r["TT"] || "",
+      ten_thiet_bi: r.ten_thiet_bi || r["Tên thiết bị"] || "",
+      dung_cho: r.dung_cho || r["Dùng cho"] || "",
+      don_vi: r.don_vi || r["Đơn vị"] || "",
+      dinh_muc: r.dinh_muc || r["Định mức (thông tư)"] || r["Định mức"] || "",
+      khoi_lop: r.khoi_lop || r["Khối lớp"] || "",
+      hien_co: r.hien_co !== undefined ? r.hien_co : r["Hiện có"],
+      bo_sung_trong_nam: r.bo_sung_trong_nam !== undefined ? r.bo_sung_trong_nam : r["Bổ sung trong năm"],
+      ghi_chu: r.ghi_chu || r["Ghi chú"] || ""
+    })).filter((r) => r.ten_thiet_bi.length > 0);
+    localStorage.setItem(getLocalStorageKey(currentSubjectKey), JSON.stringify(currentRows));
+    renderTable();
+    alert(`Đã nhập ${currentRows.length} dòng từ tệp ${file.name}. Bấm "Lưu cập nhật vào bảng" để ghi lên Supabase.`);
+    event.target.value = "";
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function saveSupabaseConfig() {
+  localStorage.setItem("csvc_sb_url", document.getElementById("sbUrl").value.trim());
+  localStorage.setItem("csvc_sb_key", document.getElementById("sbKey").value.trim());
+  localStorage.setItem("csvc_sb_mode", document.getElementById("sbMode").value);
+  bootstrap.Modal.getInstance(document.getElementById("supabaseModal")).hide();
+  loadSubjectData(currentSubjectKey, true);
+}
+
+function clearSupabaseConfig() {
+  localStorage.removeItem("csvc_sb_url");
+  localStorage.removeItem("csvc_sb_key");
+  localStorage.removeItem("csvc_sb_mode");
+  document.getElementById("sbUrl").value = "";
+  document.getElementById("sbKey").value = "";
+  bootstrap.Modal.getInstance(document.getElementById("supabaseModal")).hide();
+  loadSubjectData(currentSubjectKey, false);
+}
+
+function openSqlModal() {
+  const tableName = getTableName(currentSubjectKey);
+  const sql = `CREATE TABLE IF NOT EXISTS public.${tableName} (
+    id BIGSERIAL PRIMARY KEY,
+    ma_truong TEXT NOT NULL DEFAULT '503028',
+    ten_truong TEXT NOT NULL DEFAULT 'THPT Nguyễn Duy Trinh',
+    nam_hoc TEXT NOT NULL DEFAULT '2026-2027',
+    diem_truong TEXT NOT NULL DEFAULT 'Điểm chính',
+    nhom_muc TEXT DEFAULT '',
+    tt TEXT DEFAULT '',
+    ten_thiet_bi TEXT NOT NULL,
+    dung_cho TEXT DEFAULT '',
+    don_vi TEXT DEFAULT '',
+    dinh_muc TEXT DEFAULT '',
+    khoi_lop TEXT DEFAULT '',
+    nhu_cau INTEGER,
+    hien_co INTEGER,
+    thieu_thua INTEGER,
+    bo_sung_trong_nam INTEGER,
+    cuoi_nam_hoc INTEGER,
+    ghi_chu TEXT DEFAULT '',
+    is_custom BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.${tableName} ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "allow_anon_all_${tableName}" ON public.${tableName};
+CREATE POLICY "allow_anon_all_${tableName}"
+    ON public.${tableName}
+    FOR ALL
+    TO anon, authenticated
+    USING (true)
+    WITH CHECK (true);
+
+-- Bảng lưu phân quyền nhóm môn theo nhân sự/giáo viên:
+CREATE TABLE IF NOT EXISTS public.csvc_teacher_permissions (
+    id BIGSERIAL PRIMARY KEY,
+    ma_truong TEXT NOT NULL DEFAULT '503028',
+    ten_truong TEXT NOT NULL DEFAULT 'THPT Nguyễn Duy Trinh',
+    nam_hoc TEXT NOT NULL DEFAULT '2026-2027',
+    ma_nhan_su TEXT DEFAULT '',
+    ten_nhan_su TEXT NOT NULL,
+    nhom_mon_duoc_nhap TEXT DEFAULT '',
+    subjects JSONB DEFAULT '[]'::jsonb,
+    unrestricted BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.csvc_teacher_permissions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "allow_anon_all_csvc_teacher_permissions" ON public.csvc_teacher_permissions;
+CREATE POLICY "allow_anon_all_csvc_teacher_permissions"
+    ON public.csvc_teacher_permissions
+    FOR ALL
+    TO anon, authenticated
+    USING (true)
+    WITH CHECK (true);`;
+  document.getElementById("sqlPreview").textContent = sql;
+  new bootstrap.Modal(document.getElementById("sqlModal")).show();
+}
+
+function copySql() {
+  navigator.clipboard.writeText(document.getElementById("sqlPreview").textContent);
+  alert("Đã sao chép SQL!");
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/"/g, "&quot;");
+}
+
+
+const PERM_STORAGE_KEY = "csvc_teacher_permissions_503028";
+const ACTIVE_TEACHER_STORAGE_KEY = "csvc_active_teacher_id_503028";
+const TEACHER_TABLE_CACHE_KEY = "csvc_teachers_table_cache_503028";
+
+// Ưu tiên bảng 'users' trước tiên để đối chiếu thông tin nhân sự/giáo viên & phân quyền
+const CANDIDATE_TEACHER_TABLES = [
+  "users",
+  "giao_vien",
+  "danh_sach_giao_vien",
+  "teachers",
+  "nhan_su",
+  "can_bo_giao_vien",
+  "csvc_giao_vien",
+  "csvc_teacher_permissions"
+];
+
+const DEFAULT_TEACHER_PERMISSIONS = [
+  {
+    id: "gv_super_tech",
+    name: "Kỹ thuật tối cao",
+    code: "SUPER-TECH",
+    roleKey: "ky_thuat_toi_cao",
+    subjects: Object.keys(SUBJECT_CATALOG_META),
+    unrestricted: true
+  },
+  {
+    id: "gv_all_admin",
+    name: "Ban Giám hiệu / Admin trường",
+    code: "ADMIN-3028",
+    roleKey: "admin",
+    subjects: Object.keys(SUBJECT_CATALOG_META),
+    unrestricted: true
+  },
+  {
+    id: "gv_tin_hoc",
+    name: "GV Nhóm Tin học",
+    code: "NHOM-TIN",
+    roleKey: "thanh_vien",
+    subjects: ["tin_hoc", "cong_nghe"],
+    unrestricted: false
+  },
+  {
+    id: "gv_toan_ly_hoa_sinh",
+    name: "GV Nhóm KHTN / Toán",
+    code: "NHOM-KHTN",
+    roleKey: "thanh_vien",
+    subjects: ["toan", "vat_ly", "hoa_hoc", "sinh_hoc"],
+    unrestricted: false
+  },
+  {
+    id: "gv_xh_nv",
+    name: "GV Nhóm KHXH & NV",
+    code: "NHOM-KHXH",
+    roleKey: "thanh_vien",
+    subjects: ["ngu_van", "lich_su", "dia_ly", "gdkt_phap_luat", "ngoai_ngu"],
+    unrestricted: false
+  },
+  {
+    id: "gv_nt_gdtn",
+    name: "GV Nghệ thuật / GDTC / HĐTN / Dùng chung",
+    code: "NHOM-KHAC",
+    roleKey: "thanh_vien",
+    subjects: ["gdtc", "am_nhac", "mi_thuat", "hdtn_huong_nghiep", "thiet_bi_dung_chung"],
+    unrestricted: false
+  }
+];
+
+const PERM_DB_TABLE = "csvc_teacher_permissions";
+
+async function loadTeacherPermissionsFromDatabase(forceRemote = false) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key) return false;
+
+  const baseUrl = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(PERM_DB_TABLE)}`;
+  const headers = {
+    apikey: cfg.key,
+    Authorization: `Bearer ${cfg.key}`,
+    Accept: "application/json"
+  };
+
+  try {
+    const codeWith1 = appendSchoolCodeSuffix(SCHOOL_META.ma_truong);
+    const codeRaw = String(SCHOOL_META.ma_truong || "").replace(/1+$/, "");
+    let res = await fetch(`${baseUrl}?select=*&order=id.asc&limit=500`, { headers });
+    if (!res.ok) {
+      if (forceRemote) {
+        console.warn("Không đọc được bảng phân quyền trên Supabase:", res.status);
+      }
+      return false;
+    }
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return false;
+
+    const filteredRows = rows.filter((r) => {
+      const rCode = String(r.ma_truong || r.school_code || "").trim().toLowerCase();
+      if (!rCode) return true;
+      const candidates = [codeWith1, codeRaw].map((s) => String(s || "").trim().toLowerCase()).filter(Boolean);
+      return candidates.includes(rCode) || candidates.includes(appendSchoolCodeSuffix(rCode).toLowerCase());
+    });
+
+    const sourceRows = filteredRows.length > 0 ? filteredRows : rows;
+    const mapped = sourceRows.map((r, idx) => {
+      const subs = extractSubjectsFromRow(r);
+      const isUnrestricted = Boolean(
+        r.unrestricted ||
+        subs.length === Object.keys(SUBJECT_CATALOG_META).length
+      );
+      return {
+        id: String(r.perm_id || r.id || `db_perm_${idx}`),
+        dbId: r.id ?? null,
+        name: String(r.ten_nhan_su || r.teacher_name || r.ho_va_ten || r.name || r.ma_nhan_su || `Nhân sự ${idx + 1}`).trim(),
+        code: String(r.ma_nhan_su || r.teacher_code || r.code || "").trim(),
+        subjects: isUnrestricted ? Object.keys(SUBJECT_CATALOG_META) : subs,
+        unrestricted: isUnrestricted
+      };
+    }).filter((item) => item.name.length > 0);
+
+    if (mapped.length > 0) {
+      // Giữ lại các mục toàn quyền mặc định nếu bảng chưa liệt kê
+      const defaultsToKeep = DEFAULT_TEACHER_PERMISSIONS.filter(
+        (d) => d.unrestricted && !mapped.some((m) => m.id === d.id || m.code === d.code)
+      );
+      teacherPermissions = [...defaultsToKeep, ...mapped];
+      const savedActive = localStorage.getItem(ACTIVE_TEACHER_STORAGE_KEY);
+      if (savedActive && teacherPermissions.some((t) => t.id === savedActive)) {
+        activeTeacherId = savedActive;
+      } else if (!teacherPermissions.some((t) => t.id === activeTeacherId)) {
+        activeTeacherId = teacherPermissions[0]?.id || "gv_all_admin";
+      }
+      saveTeacherPermissionsToStorage();
+      renderPermTable();
+      updatePermissionUIState();
+      renderTable();
+      return true;
+    }
+  } catch (err) {
+    if (forceRemote) {
+      console.warn("Lỗi tải phân quyền từ bảng Supabase:", err);
+    }
+  }
+  return false;
+}
+
+async function upsertTeacherPermissionToDatabase(entry) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key || !entry) return { ok: false, reason: "no_config" };
+
+  const baseUrl = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(PERM_DB_TABLE)}`;
+  const headers = {
+    apikey: cfg.key,
+    Authorization: `Bearer ${cfg.key}`,
+    "Content-Type": "application/json",
+    Prefer: "return=representation"
+  };
+
+  const payload = {
+    ma_truong: appendSchoolCodeSuffix(SCHOOL_META.ma_truong),
+    ten_truong: SCHOOL_META.ten_truong,
+    nam_hoc: SCHOOL_META.nam_hoc,
+    ma_nhan_su: entry.code || "",
+    ten_nhan_su: entry.name || "",
+    nhom_mon_duoc_nhap: Array.isArray(entry.subjects) ? entry.subjects.join(",") : "",
+    subjects: Array.isArray(entry.subjects) ? entry.subjects : [],
+    unrestricted: Boolean(entry.unrestricted),
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    // Kiểm tra bản ghi theo ma_nhan_su hoặc ten_nhan_su
+    let existingRow = null;
+    if (entry.code) {
+      const checkByCode = await fetch(
+        `${baseUrl}?select=id&ma_nhan_su=eq.${encodeURIComponent(entry.code)}&limit=1`,
+        { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, Accept: "application/json" } }
+      );
+      if (checkByCode.ok) {
+        const arr = await checkByCode.json();
+        if (Array.isArray(arr) && arr.length > 0) existingRow = arr[0];
+      }
+    }
+    if (!existingRow && entry.name) {
+      const checkByName = await fetch(
+        `${baseUrl}?select=id&ten_nhan_su=eq.${encodeURIComponent(entry.name)}&limit=1`,
+        { headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, Accept: "application/json" } }
+      );
+      if (checkByName.ok) {
+        const arr = await checkByName.json();
+        if (Array.isArray(arr) && arr.length > 0) existingRow = arr[0];
+      }
+    }
+
+    if (existingRow && existingRow.id !== undefined) {
+      const res = await fetch(`${baseUrl}?id=eq.${encodeURIComponent(existingRow.id)}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) return { ok: false, reason: await res.text() };
+      const out = await res.json();
+      if (Array.isArray(out) && out[0]?.id !== undefined) entry.dbId = out[0].id;
+      return { ok: true, mode: "update" };
+    } else {
+      const res = await fetch(baseUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) return { ok: false, reason: await res.text() };
+      const out = await res.json();
+      if (Array.isArray(out) && out[0]?.id !== undefined) entry.dbId = out[0].id;
+      return { ok: true, mode: "insert" };
+    }
+  } catch (err) {
+    return { ok: false, reason: err.message };
+  }
+}
+
+async function deleteTeacherPermissionFromDatabase(entry) {
+  const cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key || !entry) return false;
+  const baseUrl = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(PERM_DB_TABLE)}`;
+  const headers = {
+    apikey: cfg.key,
+    Authorization: `Bearer ${cfg.key}`,
+    Accept: "application/json"
+  };
+
+  try {
+    if (entry.dbId !== undefined && entry.dbId !== null) {
+      const res = await fetch(`${baseUrl}?id=eq.${encodeURIComponent(entry.dbId)}`, {
+        method: "DELETE",
+        headers
+      });
+      return res.ok;
+    }
+    if (entry.code) {
+      const res = await fetch(`${baseUrl}?ma_nhan_su=eq.${encodeURIComponent(entry.code)}`, {
+        method: "DELETE",
+        headers
+      });
+      if (res.ok) return true;
+    }
+    if (entry.name) {
+      const res = await fetch(`${baseUrl}?ten_nhan_su=eq.${encodeURIComponent(entry.name)}`, {
+        method: "DELETE",
+        headers
+      });
+      return res.ok;
+    }
+  } catch (_) {}
+  return false;
+}
+
+let teacherPermissions = [];
+let tableTeachersList = [];
+let teacherTableSourceLabel = "Chưa tải từ bảng";
+let activeTeacherId = "gv_all_admin";
+let editingTeacherId = null;
+function isSuperOrAdminRole(roleVal) {
+  const r = String(roleVal || "").trim().toLowerCase();
+  return (
+    r === "admin" ||
+    r === "ky_thuat_toi_cao" ||
+    r.includes("kỹ thuật tối cao") ||
+    r.includes("ky thuat toi cao") ||
+    r.includes("super") ||
+    r.includes("hiệu trưởng") ||
+    r.includes("ban giám hiệu")
+  );
+}
+
+function mapRoleStringToSelect(roleStr) {
+  const rLow = String(roleStr || "").trim().toLowerCase();
+  if (!rLow) return "";
+  if (rLow.includes("kỹ thuật tối cao") || rLow.includes("ky thuat toi cao") || rLow === "ky_thuat_toi_cao" || rLow.includes("super")) {
+    return "ky_thuat_toi_cao";
+  }
+  if (rLow.includes("admin") || rLow.includes("hiệu trưởng") || rLow.includes("ban giám hiệu")) {
+    return "admin";
+  }
+  if (rLow.includes("tổ trưởng")) return "to_truong";
+  if (rLow.includes("nhóm trưởng")) return "nhom_truong";
+  if (rLow.includes("giáo viên") || rLow.includes("thành viên") || rLow.includes("gv") || rLow.includes("nhân sự")) {
+    return "thanh_vien";
+  }
+  return "";
+}
+
+function parseRawUserSession(rawVal) {
+  if (!rawVal) return null;
+  let userData;
+  try {
+    userData = typeof rawVal === "string" ? JSON.parse(rawVal) : rawVal;
+  } catch (_) {
+    userData = { fullName: String(rawVal), username: String(rawVal) };
+  }
+  if (!userData || typeof userData !== "object") return null;
+
+  const schoolCode =
+    userData.schoolCode ||
+    userData.ma_truong ||
+    localStorage.getItem("current_school_code") ||
+    "";
+  const schoolName =
+    userData.schoolName ||
+    userData.ten_truong ||
+    localStorage.getItem("current_school_name") ||
+    "";
+
+  let fullName =
+    userData.fullName ||
+    userData.ho_va_ten ||
+    userData.ho_ten ||
+    userData.name ||
+    userData.tenGiaoVien ||
+    userData.hoTen ||
+    userData.tenNhanSu ||
+    "";
+  if (userData.ten_gv) fullName = userData.ten_gv;
+  if (userData.ho_va_ten) fullName = userData.ho_va_ten;
+
+  if (
+    !fullName ||
+    String(fullName).includes("supabase.co") ||
+    String(fullName).startsWith("http") ||
+    String(fullName).includes("ywccbfpy")
+  ) {
+    fullName = userData.username || userData.account || "Nhân sự";
+  }
+
+  const maNhanSu = String(
+    userData.maNhanSu ||
+    userData.ma_nhan_su ||
+    userData.ma_gv ||
+    userData.ma_giao_vien ||
+    userData.username ||
+    userData.account ||
+    ""
+  ).trim();
+
+  const role = String(userData.roleName || userData.quyen || userData.role || "").trim();
+  const subjects = Array.isArray(userData.subjects)
+    ? userData.subjects
+    : (Array.isArray(userData.nhom_mon) ? userData.nhom_mon : null);
+
+  return {
+    authenticated: true,
+    maTruong: schoolCode,
+    tenTruong: schoolName,
+    maNhanSu,
+    username: userData.username || userData.account || "",
+    teacher_name: String(fullName).trim(),
+    teacher_code: maNhanSu,
+    role,
+    subjects,
+    user: userData
+  };
+}
+
+function readParentKienoraSession() {
+  try {
+    if (window.parent && window.parent !== window && window.parent.currentSession) {
+      const ps = window.parent.currentSession;
+      const resolvedSchoolCode =
+        ps.maTruong ||
+        ps.school?.maTruong ||
+        ps.school?.school_code ||
+        ps.school?.ma_truong ||
+        ps.user?.schoolCode ||
+        ps.user?.school_code ||
+        ps.user?.ma_truong ||
+        ps.user?.maTruong ||
+        "";
+      const resolvedSchoolName =
+        ps.school?.tenTruong ||
+        ps.school?.school_name ||
+        ps.school?.ten_truong ||
+        ps.user?.schoolName ||
+        ps.user?.school_name ||
+        ps.user?.ten_truong ||
+        ps.user?.tenTruong ||
+        "";
+
+      if (ps.maNhanSu || ps.user || resolvedSchoolCode) {
+        const merged = {
+          ...(typeof ps.user === "object" && ps.user ? ps.user : {}),
+          maNhanSu: ps.maNhanSu || ps.user?.maNhanSu || ps.user?.ma_nhan_su || ps.user?.username || "",
+          maTruong: resolvedSchoolCode,
+          schoolCode: resolvedSchoolCode,
+          tenTruong: resolvedSchoolName,
+          schoolName: resolvedSchoolName
+        };
+        const parsed = parseRawUserSession(merged);
+        if (parsed && (parsed.maNhanSu || parsed.teacher_name || parsed.maTruong)) return parsed;
+      }
+    }
+  } catch (_) {}
+
+  try {
+    let savedData = sessionStorage.getItem("currentUser");
+    if (!savedData) {
+      const commonKeys = ["kienora_user", "kienora_session", "user", "account", "session", "loginData", "userData"];
+      for (const key of commonKeys) {
+        const val = localStorage.getItem(key);
+        if (val) {
+          savedData = val;
+          break;
+        }
+      }
+    }
+    if (savedData) {
+      const parsed = parseRawUserSession(savedData);
+      if (parsed) return parsed;
+    }
+  } catch (_) {}
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const qMaNs = params.get("maNhanSu") || params.get("ma_nhan_su") || params.get("username");
+    const qTen = params.get("fullName") || params.get("ho_va_ten") || params.get("teacher_name");
+    const qRole = params.get("role") || params.get("roleName") || params.get("quyen") || "";
+    if (qMaNs || qTen) {
+      return parseRawUserSession({
+        maNhanSu: qMaNs || "",
+        fullName: qTen || qMaNs || "Nhân sự",
+        roleName: qRole,
+        schoolCode: params.get("maTruong") || params.get("ma_truong") || ""
+      });
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+function matchUserFromTableBySession(sess) {
+  if (!sess) return null;
+  const maNs = String(sess.maNhanSu || sess.username || "").trim().toLowerCase();
+  const tName = String(sess.teacher_name || "").trim().toLowerCase();
+  return (
+    tableTeachersList.find(
+      (item) =>
+        (maNs && (
+          String(item.code || "").trim().toLowerCase() === maNs ||
+          String(item.rawRow?.username || "").trim().toLowerCase() === maNs ||
+          String(item.rawRow?.ma_nhan_su || "").trim().toLowerCase() === maNs ||
+          String(item.rawRow?.maNhanSu || "").trim().toLowerCase() === maNs
+        )) ||
+        (tName && String(item.name || "").trim().toLowerCase() === tName)
+    ) || null
+  );
+}
+
+function applyKienoraSessionToApp(sess) {
+  if (!sess) return;
+  const matchedUserRow = matchUserFromTableBySession(sess);
+
+  const effectiveRoleRaw =
+    sess.role ||
+    matchedUserRow?.rawRow?.roleName ||
+    matchedUserRow?.rawRow?.quyen ||
+    matchedUserRow?.rawRow?.role ||
+    matchedUserRow?.rawRow?.chuc_vu ||
+    "";
+
+  const mappedRole = mapRoleStringToSelect(effectiveRoleRaw);
+  if (mappedRole && document.getElementById("roleSelect")) {
+    document.getElementById("roleSelect").value = mappedRole;
+  }
+
+  kienoraSession = {
+    ...sess,
+    role: effectiveRoleRaw || sess.role
+  };
+
+  const maNs = String(sess.maNhanSu || matchedUserRow?.code || "").trim().toLowerCase();
+  const tName = String(matchedUserRow?.name || sess.teacher_name || "").trim().toLowerCase();
+
+  const permMatch = teacherPermissions.find(
+    (t) =>
+      (maNs && String(t.code || "").trim().toLowerCase() === maNs) ||
+      (tName && String(t.name || "").trim().toLowerCase() === tName)
+  );
+
+  const currentRoleVal = document.getElementById("roleSelect")?.value || "";
+  const isFullAccess = isSuperOrAdminRole(currentRoleVal) || isSuperOrAdminRole(effectiveRoleRaw);
+
+  const resolvedName = matchedUserRow?.name || permMatch?.name || sess.teacher_name || sess.maNhanSu || "Nhân sự";
+  const resolvedCode = sess.maNhanSu || matchedUserRow?.code || permMatch?.code || "";
+
+  // Nhân sự không phải admin/kỹ thuật tối cao: ưu tiên phân quyền đã lưu trong permMatch hoặc cột phân quyền từ bảng users
+  const assignedSubjects =
+    (Array.isArray(permMatch?.subjects) && permMatch.subjects.length > 0 && permMatch.subjects) ||
+    (Array.isArray(matchedUserRow?.subjects) && matchedUserRow.subjects.length > 0 && matchedUserRow.subjects) ||
+    (Array.isArray(sess.subjects) && sess.subjects.length > 0 && sess.subjects) ||
+    [];
+
+  const unrestricted = isFullAccess ? true : (permMatch ? Boolean(permMatch.unrestricted) : false);
+
+  if (permMatch) {
+    permMatch.name = resolvedName;
+    if (resolvedCode) permMatch.code = resolvedCode;
+    if (!isFullAccess) {
+      permMatch.subjects = assignedSubjects;
+      permMatch.unrestricted = unrestricted;
+    } else {
+      permMatch.unrestricted = true;
+      permMatch.subjects = Object.keys(SUBJECT_CATALOG_META);
+    }
+    activeTeacherId = permMatch.id;
+  } else {
+    const bridgeId = "kienora_ns_" + (resolvedCode || resolvedName).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const existingIdx = teacherPermissions.findIndex((t) => t.id === bridgeId);
+    const entry = {
+      id: bridgeId,
+      name: resolvedName,
+      code: resolvedCode,
+      subjects: isFullAccess ? Object.keys(SUBJECT_CATALOG_META) : assignedSubjects,
+      unrestricted
+    };
+    if (existingIdx !== -1) teacherPermissions[existingIdx] = entry;
+    else teacherPermissions.unshift(entry);
+    activeTeacherId = bridgeId;
+  }
+
+  saveTeacherPermissionsToStorage();
+  updateKienoraStatusUI();
+  updatePermissionUIState();
+  renderTable();
+}
+
+function isLoggedInViaKienoraOS() {
+  if (kienoraSession && kienoraSession.authenticated) return true;
+  const found = readParentKienoraSession();
+  if (found) {
+    kienoraSession = found;
+    return true;
+  }
+  return false;
+}
+
+function updateKienoraStatusUI() {
+  const el = document.getElementById("kienoraBridgeStatus");
+  const fromKienora = isLoggedInViaKienoraOS();
+  if (!el) return;
+  if (fromKienora && kienoraSession) {
+    const nsText = kienoraSession.maNhanSu ? ` · Mã NS: ${kienoraSession.maNhanSu}` : "";
+    const uName = kienoraSession.teacher_name || kienoraSession.username || "Nhân sự";
+    el.className = "small text-success fw-semibold";
+    el.textContent = `KienoraOS: ${uName}${nsText}`;
+  } else {
+    el.className = "small text-muted";
+    el.textContent = "KienoraOS: Không đăng nhập qua trang cha — dùng API trực tiếp như cũ";
+  }
+}
+
+window.addEventListener("message", (event) => {
+  const data = event?.data;
+  if (!data || typeof data !== "object") return;
+  const isKienoraMsg =
+    data.source === "KienoraOS" ||
+    data.parent === "KienoraOS" ||
+    data.type === "KIENORA_OS_AUTH" ||
+    data.type === "KIENORA_SESSION" ||
+    Boolean(data.kienoraos) ||
+    Boolean(data.maNhanSu || data.ma_nhan_su || data.user);
+  if (!isKienoraMsg) return;
+
+  const parsed = parseRawUserSession(data.user && typeof data.user === "object" ? { ...data.user, ...data } : data);
+  if (parsed) {
+    try {
+      sessionStorage.setItem("kienoraos_auth_session", JSON.stringify(parsed));
+    } catch (_) {}
+    applyKienoraSessionToApp(parsed);
+  }
+});
+
+function extractTeacherNameFromRow(row) {
+  // Ưu tiên lấy đúng cột ten_nhan_su trong bảng users, sau đó mới tới các tên cột tương đương
+  return String(
+    row.ten_nhan_su ||
+    row.tenNhanSu ||
+    row.ho_ten ||
+    row.ho_va_ten ||
+    row.ten_giao_vien ||
+    row.teacher_name ||
+    row.full_name ||
+    row.ten ||
+    row.name ||
+    ""
+  ).trim();
+}
+
+function extractTeacherCodeFromRow(row) {
+  // Ưu tiên lấy đúng cột ma_nhan_su trong bảng users, sau đó mới tới các cột mã tương đương
+  return String(
+    row.ma_nhan_su ||
+    row.maNhanSu ||
+    row.ma_gv ||
+    row.ma_giao_vien ||
+    row.teacher_code ||
+    row.ma_can_bo ||
+    row.username ||
+    row.code ||
+    ""
+  ).trim();
+}
+
+function extractSubjectsFromRow(row) {
+  const raw =
+    row.subjects ||
+    row.nhom_mon_duoc_nhap ||
+    row.phan_quyen_mon ||
+    row.mon_duoc_phan_quyen ||
+    row.mon_phu_trach ||
+    row.subject_keys ||
+    row.mon_hoc;
+  if (Array.isArray(raw)) {
+    return raw.filter((k) => Boolean(SUBJECT_CATALOG_META[k]));
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const tokens = raw.split(/[,;|]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const matched = [];
+    tokens.forEach((tok) => {
+      if (SUBJECT_CATALOG_META[tok]) {
+        matched.push(tok);
+        return;
+      }
+      for (const [k, meta] of Object.entries(SUBJECT_CATALOG_META)) {
+        if (meta.label.toLowerCase().includes(tok) || k.replace(/_/g, " ").includes(tok)) {
+          matched.push(k);
+        }
+      }
+    });
+    return Array.from(new Set(matched));
+  }
+  return [];
+}
+
+async function loadTeachersFromDatabaseTable(forceRemote = false) {
+  const infoEl = document.getElementById("teacherTableSourceInfo");
+  const isAdminOrSuper = canManagePermissions();
+
+  if (!forceRemote) {
+    try {
+      const cachedRaw = localStorage.getItem(TEACHER_TABLE_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Array.isArray(cached.rows) && cached.rows.length > 0) {
+          tableTeachersList = cached.rows;
+          teacherTableSourceLabel = cached.sourceLabel || "Bảng users";
+          renderTeacherSelectFromTable();
+          if (infoEl) {
+            const prefix = isAdminOrSuper ? "[Toàn quyền tải DS] " : "";
+            infoEl.textContent = `${prefix}Nguồn bảng users: ${teacherTableSourceLabel} (${tableTeachersList.length} nhân sự)`;
+          }
+          if (kienoraSession) applyKienoraSessionToApp(kienoraSession);
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  const cfg = getSupabaseConfig();
+  if (cfg.url && cfg.key) {
+    const baseUrl = `${cfg.url.replace(/\/+$/, "")}/rest/v1`;
+    const headers = {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      Accept: "application/json"
+    };
+
+    // Luôn cho phép tải danh sách nhân sự từ bảng 'users' (ưu tiên users trước tiên)
+    const queryCandidates = [
+      { tbl: "users", select: "ma_nhan_su,ten_nhan_su,*" },
+      ...CANDIDATE_TEACHER_TABLES.filter((t) => t !== "users").map((tbl) => ({ tbl, select: "*" }))
+    ];
+
+    for (const item of queryCandidates) {
+      const tbl = item.tbl;
+      try {
+        const res = await fetch(`${baseUrl}/${encodeURIComponent(tbl)}?select=*&limit=500`, { headers });
+        if (!res.ok) continue;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || rows.length === 0) continue;
+
+        const mapped = rows
+          .map((r, i) => {
+            const maNs = extractTeacherCodeFromRow(r);
+            const tenNs = extractTeacherNameFromRow(r);
+            return {
+              id: r.id ? `tbl_${tbl}_${r.id}` : `tbl_${tbl}_${i}`,
+              ma_nhan_su: maNs,
+              ten_nhan_su: tenNs,
+              name: tenNs || maNs,
+              code: maNs,
+              subjects: extractSubjectsFromRow(r),
+              rawRow: r
+            };
+          })
+          .filter((item) => item.ten_nhan_su.length > 0 || item.ma_nhan_su.length > 0);
+
+        if (mapped.length > 0) {
+          tableTeachersList = mapped;
+          teacherTableSourceLabel = `Bảng Supabase: ${tbl}`;
+          localStorage.setItem(TEACHER_TABLE_CACHE_KEY, JSON.stringify({
+            rows: tableTeachersList,
+            sourceLabel: teacherTableSourceLabel
+          }));
+          renderTeacherSelectFromTable();
+          if (infoEl) {
+            const prefix = isAdminOrSuper ? "[Admin/Kỹ thuật tối cao] " : "";
+            infoEl.textContent = `${prefix}Nguồn bảng ${tbl}: ${mapped.length} nhân sự (ma_nhan_su, ten_nhan_su)`;
+          }
+          if (kienoraSession) applyKienoraSessionToApp(kienoraSession);
+          return;
+        }
+      } catch (_) {}
+    }
+  }
+
+  // Fallback từ danh sách giáo viên/nhân sự đã phân quyền nếu chưa cấu hình Supabase hoặc bảng trống
+  tableTeachersList = teacherPermissions.map((t) => ({
+    id: t.id,
+    ma_nhan_su: t.code || "",
+    ten_nhan_su: t.name || "",
+    name: t.name,
+    code: t.code || "",
+    subjects: t.subjects || []
+  }));
+  teacherTableSourceLabel = "Danh sách phân quyền cục bộ (chờ bảng users)";
+  renderTeacherSelectFromTable();
+  if (infoEl) infoEl.textContent = `Nguồn bảng users: ${teacherTableSourceLabel} (${tableTeachersList.length} mục)`;
+  if (kienoraSession) applyKienoraSessionToApp(kienoraSession);
+}
+
+function renderTeacherSelectFromTable() {
+  const sel = document.getElementById("tableTeacherSelect");
+  if (!sel) return;
+  sel.innerHTML = `<option value="">-- Chọn nhân sự / GV từ bảng (${tableTeachersList.length}) --</option>`;
+  tableTeachersList.forEach((t, idx) => {
+    const opt = document.createElement("option");
+    opt.value = String(idx);
+    opt.textContent = t.code ? `${t.name} (${t.code})` : t.name;
+    sel.appendChild(opt);
+  });
+}
+
+function handlePickTeacherFromTable(idxStr) {
+  if (idxStr === "" || idxStr === null || idxStr === undefined) return;
+  const idx = Number(idxStr);
+  const picked = tableTeachersList[idx];
+  if (!picked) return;
+  document.getElementById("permTeacherName").value = picked.name || "";
+  document.getElementById("permTeacherCode").value = picked.code || "";
+  if (Array.isArray(picked.subjects) && picked.subjects.length > 0) {
+    renderSubjectCheckboxes(picked.subjects);
+  }
+}
+
+function loadTeacherPermissions() {
+  try {
+    const raw = localStorage.getItem(PERM_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        teacherPermissions = parsed;
+      } else {
+        teacherPermissions = JSON.parse(JSON.stringify(DEFAULT_TEACHER_PERMISSIONS));
+      }
+    } else {
+      teacherPermissions = JSON.parse(JSON.stringify(DEFAULT_TEACHER_PERMISSIONS));
+    }
+  } catch (_) {
+    teacherPermissions = JSON.parse(JSON.stringify(DEFAULT_TEACHER_PERMISSIONS));
+  }
+
+  const savedActive = localStorage.getItem(ACTIVE_TEACHER_STORAGE_KEY);
+  if (savedActive && teacherPermissions.some((t) => t.id === savedActive)) {
+    activeTeacherId = savedActive;
+  } else {
+    activeTeacherId = teacherPermissions[0]?.id || "gv_all_admin";
+  }
+}
+
+function saveTeacherPermissionsToStorage() {
+  localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(teacherPermissions));
+  localStorage.setItem(ACTIVE_TEACHER_STORAGE_KEY, activeTeacherId);
+}
+
+function getActiveTeacher() {
+  return teacherPermissions.find((t) => t.id === activeTeacherId) || teacherPermissions[0] || null;
+}
+
+function canManagePermissions() {
+  const roleVal = document.getElementById("roleSelect")?.value || "";
+  return isSuperOrAdminRole(roleVal) || isSuperOrAdminRole(kienoraSession?.role);
+}
+
+function canEditSubject(subjectKey) {
+  const roleVal = document.getElementById("roleSelect")?.value || "";
+  if (isSuperOrAdminRole(roleVal) || isSuperOrAdminRole(kienoraSession?.role)) return true;
+  const teacher = getActiveTeacher();
+  if (!teacher) return false;
+  if (teacher.unrestricted) return true;
+  return Array.isArray(teacher.subjects) && teacher.subjects.includes(subjectKey);
+}
+
+function syncPermissionButtonState() {
+  const btn = document.getElementById("permModalBtn");
+  if (!btn) return;
+  const allowed = canManagePermissions();
+  btn.disabled = !allowed;
+  btn.title = allowed
+    ? "Phân quyền nhóm môn cho nhân sự"
+    : "Chỉ vai trò Admin hoặc Kỹ thuật tối cao mới được sử dụng chức năng phân quyền";
+}
+
+function updatePermissionUIState() {
+  syncPermissionButtonState();
+  const teacher = getActiveTeacher();
+  const allowed = canEditSubject(currentSubjectKey);
+  const badge = document.getElementById("permSummaryBadge");
+  const subjLabel = SUBJECT_CATALOG_META[currentSubjectKey]?.label || currentSubjectKey;
+  const nsSuffix = kienoraSession?.maNhanSu ? ` · Mã NS: ${kienoraSession.maNhanSu}` : "";
+  const modeSuffix = isLoggedInViaKienoraOS() ? ` · KienoraOS${nsSuffix}` : " · API trực tiếp";
+  const fullRole = isSuperOrAdminRole(document.getElementById("roleSelect")?.value || "") || isSuperOrAdminRole(kienoraSession?.role);
+
+  if (badge) {
+    if (fullRole || (teacher && teacher.unrestricted)) {
+      badge.className = "badge bg-success-subtle text-success border border-success-subtle";
+      badge.textContent = `GV: ${teacher ? teacher.name : "Toàn quyền"} · Toàn quyền mọi môn${modeSuffix}`;
+    } else if (allowed) {
+      badge.className = "badge bg-primary-subtle text-primary border border-primary-subtle";
+      badge.textContent = `GV: ${teacher ? teacher.name : "Nhân sự"} · Được nhập: ${subjLabel}${modeSuffix}`;
+    } else {
+      badge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle";
+      badge.textContent = `GV: ${teacher ? teacher.name : "Nhân sự"} · Chỉ xem (${subjLabel} chưa được phân quyền)${modeSuffix}`;
+    }
+  }
+}
+
+function openTeacherPermModal() {
+  if (!canManagePermissions()) {
+    alert("Chỉ vai trò Admin hoặc Kỹ thuật tối cao mới được phân quyền!");
+    return;
+  }
+  renderSubjectCheckboxes([]);
+  renderPermTable();
+  resetPermForm();
+  updateKienoraStatusUI();
+  loadTeachersFromDatabaseTable(false);
+  loadTeacherPermissionsFromDatabase(true);
+  new bootstrap.Modal(document.getElementById("teacherPermModal")).show();
+}
+
+function renderSubjectCheckboxes(selectedKeys = []) {
+  const container = document.getElementById("permSubjectCheckboxes");
+  if (!container) return;
+  container.innerHTML = "";
+  Object.entries(SUBJECT_CATALOG_META).forEach(([key, meta]) => {
+    const checked = selectedKeys.includes(key) ? "checked" : "";
+    const col = document.createElement("div");
+    col.className = "col";
+    col.innerHTML = `
+      <div class="form-check small">
+        <input class="form-check-input perm-sub-chk" type="checkbox" value="${key}" id="chk_sub_${key}" ${checked}>
+        <label class="form-check-label" for="chk_sub_${key}">${escapeHtml(meta.label)}</label>
+      </div>
+    `;
+    container.appendChild(col);
+  });
+}
+
+function toggleAllPermSubjects(state) {
+  document.querySelectorAll(".perm-sub-chk").forEach((chk) => {
+    chk.checked = Boolean(state);
+  });
+}
+
+function resetPermForm() {
+  editingTeacherId = null;
+  const tableSel = document.getElementById("tableTeacherSelect");
+  if (tableSel) tableSel.value = "";
+  document.getElementById("permTeacherName").value = "";
+  document.getElementById("permTeacherCode").value = "";
+  renderSubjectCheckboxes([]);
+}
+
+async function saveTeacherPermissionItem() {
+  if (!canManagePermissions()) {
+    alert("Chỉ vai trò Admin hoặc Kỹ thuật tối cao mới được phân quyền cho nhân sự!");
+    return;
+  }
+  const name = (document.getElementById("permTeacherName").value || "").trim();
+  const code = (document.getElementById("permTeacherCode").value || "").trim();
+  const selected = Array.from(document.querySelectorAll(".perm-sub-chk:checked")).map((c) => c.value);
+
+  if (!name) {
+    alert("Vui lòng chọn nhân sự/giáo viên từ bảng hoặc nhập tên!");
+    return;
+  }
+  if (selected.length === 0) {
+    alert("Vui lòng chọn ít nhất 1 nhóm môn được phép nhập!");
+    return;
+  }
+
+  let targetEntry = null;
+  if (editingTeacherId) {
+    const idx = teacherPermissions.findIndex((t) => t.id === editingTeacherId);
+    if (idx !== -1) {
+      teacherPermissions[idx] = {
+        ...teacherPermissions[idx],
+        name,
+        code,
+        subjects: selected,
+        unrestricted: selected.length === Object.keys(SUBJECT_CATALOG_META).length
+      };
+      activeTeacherId = teacherPermissions[idx].id;
+      targetEntry = teacherPermissions[idx];
+    }
+  } else {
+    const newId = "gv_" + Date.now();
+    targetEntry = {
+      id: newId,
+      name,
+      code,
+      subjects: selected,
+      unrestricted: selected.length === Object.keys(SUBJECT_CATALOG_META).length
+    };
+    teacherPermissions.push(targetEntry);
+    activeTeacherId = newId;
+  }
+
+  saveTeacherPermissionsToStorage();
+  renderPermTable();
+  resetPermForm();
+  updatePermissionUIState();
+  renderTable();
+
+  const dbRes = await upsertTeacherPermissionToDatabase(targetEntry);
+  if (dbRes.ok) {
+    alert(`Đã lưu phân quyền nhóm môn cho nhân sự và đồng bộ vào bảng ${PERM_DB_TABLE}!`);
+  } else if (dbRes.reason === "no_config") {
+    alert("Đã lưu phân quyền cục bộ (chưa cấu hình Supabase để ghi vào bảng phân quyền).");
+  } else {
+    alert(`Đã lưu phân quyền cục bộ, nhưng ghi vào bảng ${PERM_DB_TABLE} chưa thành công:\n${dbRes.reason}\n\nBạn hãy kiểm tra đã tạo bảng ${PERM_DB_TABLE} trên Supabase chưa.`);
+  }
+}
+
+function editTeacherPermission(id) {
+  if (!canManagePermissions()) {
+    alert("Chỉ vai trò Admin hoặc Kỹ thuật tối cao mới được sửa phân quyền!");
+    return;
+  }
+  const t = teacherPermissions.find((item) => item.id === id);
+  if (!t) return;
+  editingTeacherId = t.id;
+  document.getElementById("permTeacherName").value = t.name || "";
+  document.getElementById("permTeacherCode").value = t.code || "";
+  renderSubjectCheckboxes(t.subjects || []);
+}
+
+function selectActiveTeacher(id) {
+  activeTeacherId = id;
+  saveTeacherPermissionsToStorage();
+  const t = getActiveTeacher();
+  if (t && !t.unrestricted && Array.isArray(t.subjects) && t.subjects.length > 0) {
+    if (!t.subjects.includes(currentSubjectKey)) {
+      const firstSub = t.subjects[0];
+      const subjSel = document.getElementById("subjectSelect");
+      if (subjSel) subjSel.value = firstSub;
+      loadSubjectData(firstSub);
+    }
+  }
+  renderPermTable();
+  updatePermissionUIState();
+  renderTable();
+}
+
+async function deleteTeacherPermission(id) {
+  if (!canManagePermissions()) {
+    alert("Chỉ vai trò Admin hoặc Kỹ thuật tối cao mới được xóa phân quyền!");
+    return;
+  }
+  if (teacherPermissions.length <= 1) {
+    alert("Cần giữ lại ít nhất 1 cấu hình tài khoản/giáo viên.");
+    return;
+  }
+  const toDelete = teacherPermissions.find((item) => item.id === id);
+  if (!confirm("Xóa phân quyền của nhân sự này?")) return;
+  teacherPermissions = teacherPermissions.filter((item) => item.id !== id);
+  if (activeTeacherId === id) {
+    activeTeacherId = teacherPermissions[0].id;
+  }
+  saveTeacherPermissionsToStorage();
+  renderPermTable();
+  updatePermissionUIState();
+  renderTable();
+  if (toDelete) {
+    await deleteTeacherPermissionFromDatabase(toDelete);
+  }
+}
+
+function renderPermTable() {
+  const tbody = document.getElementById("permTableBody");
+  if (!tbody) return;
+  tbody.innerHTML = "";
+  const canEditPerm = canManagePermissions();
+
+  teacherPermissions.forEach((t, index) => {
+    const labels = (t.subjects || []).map((k) => SUBJECT_CATALOG_META[k]?.label || k);
+    const badgeHtml = t.unrestricted
+      ? `<span class="badge bg-success">Toàn bộ nhóm môn (${labels.length})</span>`
+      : labels.map((lbl) => `<span class="badge bg-light text-dark border me-1 mb-1">${escapeHtml(lbl)}</span>`).join("");
+
+    const isSelected = t.id === activeTeacherId;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="text-center">${index + 1}</td>
+      <td>
+        <strong>${escapeHtml(t.name)}</strong>
+        ${isSelected ? '<span class="badge bg-primary ms-1">Đang áp dụng</span>' : ""}
+      </td>
+      <td>${escapeHtml(t.code || "")}</td>
+      <td>${badgeHtml || '<span class="text-muted">Chưa được phân môn</span>'}</td>
+      <td class="text-center">
+        <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 me-1" onclick="selectActiveTeacher('${t.id}')">Chọn</button>
+        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" ${canEditPerm ? "" : "disabled"} onclick="editTeacherPermission('${t.id}')">Sửa</button>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" ${canEditPerm ? "" : "disabled"} onclick="deleteTeacherPermission('${t.id}')">Xóa</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function applyAndClosePermModal() {
+  if (canManagePermissions()) {
+    const typedName = (document.getElementById("permTeacherName")?.value || "").trim();
+    const typedCode = (document.getElementById("permTeacherCode")?.value || "").trim();
+    const selectedSubs = Array.from(document.querySelectorAll(".perm-sub-chk:checked")).map((c) => c.value);
+
+    if (typedName && selectedSubs.length > 0 && !editingTeacherId) {
+      const newId = "gv_" + Date.now();
+      teacherPermissions.push({
+        id: newId,
+        name: typedName,
+        code: typedCode,
+        subjects: selectedSubs,
+        unrestricted: selectedSubs.length === Object.keys(SUBJECT_CATALOG_META).length
+      });
+      activeTeacherId = newId;
+      saveTeacherPermissionsToStorage();
+    }
+  }
+
+  const t = getActiveTeacher();
+  if (t && !t.unrestricted && !canManagePermissions() && Array.isArray(t.subjects) && t.subjects.length > 0 && !t.subjects.includes(currentSubjectKey)) {
+    const firstSub = t.subjects[0];
+    const subjSel = document.getElementById("subjectSelect");
+    if (subjSel) subjSel.value = firstSub;
+    loadSubjectData(firstSub);
+  }
+  updatePermissionUIState();
+  renderTable();
+  bootstrap.Modal.getInstance(document.getElementById("teacherPermModal"))?.hide();
+}
+
+// Khởi tạo giao diện
+window.addEventListener("DOMContentLoaded", async () => {
+  const sel = document.getElementById("subjectSelect");
+  Object.entries(SUBJECT_CATALOG_META).forEach(([key, meta]) => {
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = meta.label;
+    sel.appendChild(opt);
+  });
+  sel.addEventListener("change", () => loadSubjectData(sel.value));
+  document.getElementById("searchInput").addEventListener("input", renderTable);
+  document.getElementById("gradeFilter").addEventListener("change", renderTable);
+  document.getElementById("roleSelect").addEventListener("change", () => { updatePermissionUIState(); renderTable(); if (canManagePermissions()) loadTeachersFromDatabaseTable(true); });
+
+  loadTeacherPermissions();
+  initSessionData();
+  if (!kienoraSession) {
+    const parentSess = readParentKienoraSession();
+    if (parentSess) kienoraSession = parentSess;
+  }
+
+  await fetchSchoolsConfigFromDatabase();
+
+  let cfg = getSupabaseConfig();
+  if (!cfg.url || !cfg.key) {
+    await fetchSchoolsConfigFromDatabase();
+    cfg = getSupabaseConfig();
+  }
+  document.getElementById("sbUrl").value = cfg.url;
+  document.getElementById("sbKey").value = cfg.key;
+  document.getElementById("sbMode").value = cfg.mode;
+  updateSchoolHeaderUI();
+
+  loadTeachersFromDatabaseTable(Boolean(cfg.url && cfg.key));
+  if (cfg.url && cfg.key) {
+    await loadTeacherPermissionsFromDatabase(false);
+  }
+  if (kienoraSession) {
+    applyKienoraSessionToApp(kienoraSession);
+  } else {
+    updateKienoraStatusUI();
+    updatePermissionUIState();
+  }
+
+  loadSubjectData("ngu_van", Boolean(cfg.url && cfg.key));
+});
+</script>
+</body>
+</html>
