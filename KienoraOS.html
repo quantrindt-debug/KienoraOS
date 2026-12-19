@@ -135,7 +135,7 @@
       <span class="text-[11px] leading-tight text-white text-center mt-1.5 font-medium drop-shadow-[0_1.2px_1.2px_rgba(0,0,0,0.8)] group-hover:underline">
         test thi đua
       </span>
-    </div>-->
+    </div>
     <div onclick="launchApp('csvc')" class="flex flex-col items-center group cursor-pointer w-20">
       <div class="w-13 h-13 p-3.5 bg-violet-600 rounded-2xl flex items-center justify-center text-white text-2xl shadow-lg group-hover:scale-110 transition duration-200">
         <i class="fa-solid fa-boxes-stacked"></i>
@@ -143,7 +143,7 @@
       <span class="text-[11px] leading-tight text-white text-center mt-1.5 font-medium drop-shadow-[0_1.2px_1.2px_rgba(0,0,0,0.8)] group-hover:underline">
         Quản lý cơ sở vật chất
       </span>
-    </div>
+    </div>-->
 
   </div>
 
@@ -340,8 +340,8 @@
       'XuatBieuMau': { title: 'Xuất biểu mẫu học sinh', icon: 'fa-solid fa-file-export text-emerald-400' },
       'QuanLyHoSoCBVC': { title: 'Quản lý hồ sơ', icon: 'fa-solid fa-id-card-clip text-amber-400' },
       'QuanLyHoSoHocSinh': { title: 'Quản lý Hồ sơ học sinh', icon: 'fa-solid fa-address-card text-violet-400' },
-      'ckdbclgd': { title: 'Cam kết đảm bảo chất lượng GD', icon: 'fa-solid fa-file-signature text-teal-400' },
-      'csvc': { title: 'Khai báo cơ sở vật chất', icon: 'fa-solid fa-clipboard-check text-emerald-400' }
+      'ckdbclgd': { title: 'Cam kết đảm bảo chất lượng GD', icon: 'fa-solid fa-file-signature text-teal-400' }
+      //'csvc': { title: 'Khai báo cơ sở vật chất', icon: 'fa-solid fa-clipboard-check text-emerald-400' }
     };
 
     let currentSession = { maTruong: '', maNhanSu: '', user: null, school: null };
@@ -483,7 +483,7 @@
         'XuatBieuMau': "XuatBieuMau.html",
         'QuanLyHoSoCBVC': "THPT_NguyenDuyTrinh/quan_ly_ho_so.html",
         'ckdbclgd': "ckclgd.html",
-        'csvc': "csvc.html"
+       // 'csvc': "csvc.html"
       };
       
       if (appId in localPageFiles) {
